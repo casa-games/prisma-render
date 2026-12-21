@@ -400,7 +400,9 @@ assert.equal(st.pipeline_compile_count, 1);
 assert.equal(st.reused_device, true);
 assert.equal(st.reused_pipelines, true);
 assert.equal(st.is_software_adapter, true);
+assert.equal(rt.gpuOwner, fake.gpu);
 rt.destroy();
+assert.equal(rt.gpuOwner, null);
 console.log('OK');
 """
     out = run_node(script)
@@ -426,7 +428,12 @@ def check_live_webgpu_if_available() -> None:
     )
     assert refused.returncode == 0, refused.stderr
     lines = [json.loads(line) for line in refused.stdout.splitlines() if line.strip()]
-    assert lines[0]["ok"] is False, f"expected refusal without --allow-software, got {lines[0]}"
+    # Real Metal hardware can initialize without the software opt-in.
+    initial = lines[0]
+    if initial["ok"]:
+        assert initial["is_software_adapter"] is False and initial["timing_valid_for_hardware"] is True
+    else:
+        assert "Software adapter rejected" in str(initial), initial
 
     # 2. Verify full live WebGPU session with --allow-software
     cmds = [
@@ -452,7 +459,7 @@ def check_live_webgpu_if_available() -> None:
         text=True,
         timeout=90,
     )
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode == 0, (proc.returncode, proc.stderr, proc.stdout[-600:])
     res = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(res) == len(cmds), (len(res), len(cmds), proc.stdout)
     assert all(r["ok"] for r in res), res
@@ -465,7 +472,8 @@ def check_live_webgpu_if_available() -> None:
     st = res[11]
     assert st["reused_device"] is True and st["reused_pipelines"] is True
     assert st["device_init_count"] == 1 and st["pipeline_compile_count"] == 1
-    assert st["is_software_adapter"] is True and st["timing_valid_for_hardware"] is False
+    assert st["is_software_adapter"] is (not initial["ok"])
+    assert st["timing_valid_for_hardware"] is initial["ok"]
     print(f"PASS live WebGPU daemon ({st['runtime']}, software={st['is_software_adapter']}, 1+3==4 sha256={res[8]['sha256'][:12]}...)")
 
 
