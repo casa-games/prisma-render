@@ -167,8 +167,65 @@ struct Scene {
     mesh.build();
   }
 
-  V radiance(Ray ray, Stream &rng, Pixel *first, int windows = 0) const {
-    Hit h = mesh.trace(ray);
+  // Six cosine-weighted hemispheres integrate a shared spherical quadrature.
+  // Discrete lamps and distant key are evaluated explicitly so tiny sources
+  // cannot disappear between quadrature directions.
+  V incident(V p, V n) const {
+    V result;
+    if (dot(n, sun) > 0 && mesh.trace<true>({p, sun}, solid).id < 0)
+      result += sunlight * dot(n, sun);
+    for (auto &l : lights) {
+      V delta = l.p - p, d = unit(delta);
+      float r = length(delta), cosine = dot(n, d);
+      if (cosine <= 0 || l.power <= 0)
+        continue;
+      if (mesh.trace<true>({p, d}, solid & ~(1u << Accent), max(0.f, r - l.size * .6f)).id < 0)
+        result +=
+            l.color * (l.power * cosine / (4 * pi * max(sq(r), max(.04f, sq(l.size) * .25f))));
+    }
+    return result;
+  }
+
+  void bake() const {
+    constexpr V axes[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    std::vector<V> probes(count(4096)), ground(count(262144));
+    for (auto &p : probes)
+      p = read<V>();
+    for (auto &p : ground)
+      p = read<V>();
+    std::vector<V> values(probes.size() * 6 + ground.size());
+    detail::parallelRows(int(probes.size()), defaultWorkers(), [&](int i) {
+      V p = probes[i];
+      for (int j = 0; j < 6; j++)
+        values[i * 6 + j] = incident(p, axes[j]);
+      constexpr int N = 128;
+      Stream rng{hash32(i)};
+      for (int k = 0; k < N; k++) {
+        float y = 1 - 2 * (k + .5f) / N, r = sqrtf(1 - y * y), theta = k * 2.39996323f;
+        V wi = {r * cosf(theta), y, r * sinf(theta)};
+        V L = vmin(radiance({p, wi}, rng, nullptr, 0, true), 4);
+        for (int j = 0; j < 6; j++)
+          values[i * 6 + j] += L * (4 * pi / N * max(0.f, dot(wi, axes[j])));
+      }
+    });
+    detail::parallelRows(int(ground.size()), defaultWorkers(), [&](int i) {
+      // Virtual horizontal receiver. Record direct light, sky visibility,
+      // and the contribution of occluding, illuminated objects.
+      V p = ground[i], sum = incident(p, {0, 1, 0});
+      Stream rng{hash32(i)};
+      constexpr int N = 64;
+      for (int k = 0; k < N; k++) {
+        float rr = (k + .5f) / N, r = sqrtf(rr), theta = k * 2.39996323f;
+        V wi = {r * cosf(theta), sqrtf(1 - rr), r * sinf(theta)};
+        sum += vmin(radiance({p, wi}, rng, nullptr, 0, true), 2) * (pi / N);
+      }
+      values[probes.size() * 6 + i] = sum;
+    });
+    std::cout.write(reinterpret_cast<const char *>(values.data()), values.size() * sizeof(V));
+  }
+
+  V radiance(Ray ray, Stream &rng, Pixel *first, int windows = 0, bool opaqueOnly = false) const {
+    Hit h = mesh.trace(ray, opaqueOnly ? solid : visible);
     if (h.id < 0)
       return atmosphere(ray.d, sky);
     Vertex s = mesh.sample(h);
@@ -185,7 +242,10 @@ struct Scene {
     V reflection = reflect(ray.d, n);
     if (mat.alpha < 1 && windows < 10) {
       V behind = radiance({s.p + ray.d * .0005f, ray.d}, rng, nullptr, windows + 1);
-      V light = atmosphere(reflection, sky);
+      // The reflected branch sees the nearest opaque surface, including
+      // local emitters. Skip glass interfaces to bound recursive work.
+      V light = windows == 0 ? radiance({p, reflection}, rng, nullptr, 0, true)
+                             : atmosphere(reflection, sky);
       float fresnel = .045f + .8f * p5(1 + dot(ray.d, n));
       return mix(mix(behind, f.color * ambient, mat.alpha), light, fresnel) + mat.emission;
     }
@@ -222,13 +282,17 @@ struct Scene {
 
 int main() try {
   int w = count(4096), h = count(4096), spp = count(64);
-  if (!w || !h || !spp)
+  if (!w || !h)
     throw std::runtime_error("invalid frame dimensions");
   V eye = read<V>(), fwd = unit(read<V>() - eye), right = unit(cross(fwd, V(0, 1, 0))),
     up = cross(right, fwd);
   float step = 2 * tanf(rad(read<float>()) * .5f) / h;
   Scene scene;
   scene.load();
+  if (spp == 0) {
+    scene.bake();
+    return std::cout ? 0 : 1;
+  }
   std::vector<Pixel> frame(w * h);
   detail::parallelRows(h, defaultWorkers(), [&](int y) {
     for (int x = 0; x < w; x++) {

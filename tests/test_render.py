@@ -80,3 +80,25 @@ class Lighting(unittest.TestCase):
             self.assertEqual([p.read_bytes() for p in plates.values()], images)
             with self.assertRaises(ValueError):
                 render(scene, out, "unknown", 160)
+
+    def test_probe_power_and_camera_independence(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            scene = fixture()
+
+            def probe():
+                render_all(scene, out, 96)
+                with np.load(out / "probes.npz") as d:
+                    self.assertEqual(d["irradiance"].shape, (17, 3, 11, 6, 3))
+                    self.assertEqual(d["ground_irradiance"].shape, (256, 64, 3))
+                    return d["irradiance"], d["ground_irradiance"]
+
+            lit, road = probe()
+            scene["camera"]["eye"][0] = 2
+            moved, moved_road = probe()
+            np.testing.assert_array_equal(lit, moved)
+            np.testing.assert_array_equal(road, moved_road)
+            scene["lights"][0]["power"] = 0
+            dark, dark_road = probe()
+            self.assertGreater(lit.max(), dark.max())
+            self.assertGreater(road.mean(), dark_road.mean())

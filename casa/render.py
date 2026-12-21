@@ -210,6 +210,55 @@ def _paint(color, frame, style, parts):
     return out
 
 
+def _bake(scene, packet, out):
+    """Camera-independent diffuse transfer around the nearest roadway."""
+    road = scene.get("road", {})
+    x0 = road.get("x", 0.0)
+    half = road.get("width", 8.0) * 0.5
+    length = min(64.0, road.get("length", 64.0))
+
+    def grid(x, y, z):
+        return np.stack(np.meshgrid(z, y, x, indexing="ij")[::-1], axis=-1).astype(
+            "<f4"
+        )
+
+    probes = grid(
+        np.linspace(min(-8.0, x0 - half), max(8.0, x0 + half), 11),
+        [0.5, 2.5, 6.5],
+        np.linspace(-length / 2, length / 2, 17),
+    )
+    ground = grid(
+        np.linspace(x0 - half, x0 + half, 64),
+        [0.025],
+        np.linspace(-length / 2, length / 2, 256),
+    )[:, 0]
+    request = bytearray(packet)
+    struct.pack_into("<i", request, 8, 0)
+    request.extend(struct.pack("<ii", probes.size // 3, ground.size // 3))
+    request.extend(probes.tobytes())
+    request.extend(ground.tobytes())
+    data = subprocess.run(
+        [_executable()], input=request, stdout=subprocess.PIPE, check=True
+    ).stdout
+    rgb = np.frombuffer(data, dtype="<f4")
+    if not np.isfinite(rgb).all() or rgb.min() < 0:
+        raise ValueError("invalid baked irradiance")
+    diffuse = rgb[: probes.size * 6].reshape(*probes.shape[:-1], 6, 3)
+    lightmap = rgb[probes.size * 6 :].reshape(ground.shape)
+    np.savez_compressed(
+        out / "probes.npz",
+        positions=probes,
+        irradiance=diffuse,
+        axes=np.array(
+            [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+            np.float32,
+        ),
+        ground_positions=ground,
+        ground_irradiance=lightmap,
+    )
+    _rgb(_display(lightmap / np.pi)).save(out / "ground.png")
+
+
 STYLES = ("physical", "ink", "gouache")
 
 
@@ -249,6 +298,8 @@ def _render_styles(scene, out, styles, size):
         + np.asarray(glow, dtype=np.float32) * 0.52 / 255
         + np.asarray(core, dtype=np.float32) * 0.24 / 255
     )
+    if styles == STYLES:
+        _bake(scene, packet, out)
     paths = {}
     for style in styles:
         plate = (
