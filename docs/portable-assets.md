@@ -1,6 +1,8 @@
 # Portable Studio assets
 
-Use the Casa Games branch `codex/portable-assets`. Build on a Mac with Python 3.10+ and a C++20 compiler. Run from the repository root. Choose fresh destinations. Paths inside the original photo settings resolve from the working directory.
+[Studio](studio.md) exports editable models with `./prisma export`. The optional `studio/export_photo.py` tool also embeds textures from explicit [Photoreal settings](photoreal.md). Use `studio/package_photo.py` to include the lighting recipe and a reference render alongside the GLB.
+
+Use Python 3.10+ and a C++20 compiler. Run from the repository root and choose fresh destinations. The original photo settings resolve asset paths from the working directory.
 
 ## Generate a complete example
 
@@ -12,28 +14,40 @@ python3 studio/package_photo.py "$work/shots/studio.json" \
   --photo "$work/shots/studio-photo.json" --out "$work/kit"
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
   -P studio/blender_photo.py -- "$work/kit"
-open "$work/kit"
 ```
 
-Swap both occurrences of studio in the shot filenames for morning or macro to inspect the other cameras. The optional Blender command requires Blender with Cycles and bundled NumPy. It writes blender.png at 512 square. Use trusted kits. The package contains the editable model, photo settings and copies of the explicitly referenced files. Review their redistribution rights before sharing.
+Replace `studio` in both shot filenames with `morning` or `macro` to inspect the other cameras. Use a fresh kit directory for each shot. The optional Blender command requires Blender with Cycles and bundled NumPy. It writes a 512 × 512 image named `blender.png`. Use trusted kits. The package contains the editable model, photo settings and copies of the explicitly referenced files. Review their redistribution rights before sharing.
 
 - **model.glb** carries geometry, animation, embedded textures and an editable Studio recipe. Import the GLB in a standard viewer for relighting. Studio import recovers the model recipe only.
 - **reference.png** shows the original CPU renderer. This is the source look for art review.
 - **scene.json**, **photo.json** and the numbered HDR and PPM files form a portable lighting and material recipe. Run Prisma from inside the kit when replaying it. The Blender script reads that recipe for camera, HDR environment, rectangular lamps, floor, backdrop, exposure and display curve. It renders the GLB geometry and materials. Shader models, panel orientation, depth of field, marble, sampling and indirect illumination can differ. There is no baked indirect light map.
 
-To generate just the textured model, run the following from the repository root after preparing shots.
+## Export a single model
+
+After preparing the shots, compare an ordinary editable export with a textured one.
 
 ```sh
-./studio-reference export "$work/shots/studio.json" --photo "$work/shots/studio-photo.json" --out "$work/model.glb"
+./prisma export "$work/shots/studio.json" --out "$work/plain.glb"
+python3 studio/export_photo.py "$work/shots/studio.json" \
+  --photo "$work/shots/studio-photo.json" --out "$work/model.glb"
+./prisma import "$work/model.glb" --out "$work/recovered.json"
 ```
 
-Omit --photo for the original editable export. A bare GLB never loads an external lighting rig automatically. The CLI reports lighting as external.
+Both exports accept `--time` in seconds and preserve the editable scene. Only the texture exporter takes `--photo` and `--tile`. Its JSON result includes the embedded image count and reports `"lighting":"external"`. Load the lighting separately or use the kit.
+
+From the repository root, switch into the kit in a subshell to replay the reference render with the copied assets.
+
+```sh
+prisma="$PWD/prisma"
+(cd "$work/kit" && "$prisma" render scene.json --photo photo.json \
+  --width 512 --spp 16 --out repeat.png)
+```
 
 ## Quality and cost
 
 Pure planar color maps retain their source pixels with repeating local UVs. Other mapped finishes use the C++ Photoreal texture evaluator in object space. Each triangle gets a padded patch in a shared atlas per material. The exporter embeds sRGB base color, linear roughness in green, metallic multiplier in blue and tangent-space normals. Height maps displace existing vertices in millimetres. This cannot add detail between vertices. A changed pose can reuse the baked materials.
 
-Use --tile 10 by default, from 6 to 64 pixels per edge including gutters. Doubling it roughly quadruples texture area. Each atlas side must fit 4096 pixels and the complete GLB must fit 96 MiB. Equal-sized patches undersample large triangles, can bleed at distant mip levels and require split vertices. Tangents follow the atlas and may change brushed highlights. Inspect moving close-ups before using these assets in a game. The three Espresso examples carry 25 images each and occupy about 21–22 MiB on disk. GPU memory, frame rate and native app compatibility have not been measured.
+The default is `--tile 10`. Choose 6 to 64 pixels per edge including gutters. Doubling it roughly quadruples texture area. Each atlas side must fit 4096 pixels and the complete GLB must fit 96 MiB. Equal-sized patches undersample large triangles, can bleed at distant mip levels and require split vertices. Tangents follow the atlas and may change brushed highlights. Inspect moving close-ups for seams. The three Espresso examples carry 25 images each and occupy about 21–22 MiB on disk. GPU memory, frame rate and native app compatibility have not been measured.
 
 ## Existing glTF input
 
@@ -41,6 +55,6 @@ Use --tile 10 by default, from 6 to 64 pixels per edge including gutters. Doubli
 
 ## Verification
 
-Run `make check-assets check-portable check-photo check-studio check-atelier check`. The portable test relocates the kit, hides the originals, compares bytes on replay, checks material slots, moves a surface by 1 mm and exercises failure paths.
+Run `make check-assets check-portable check-photo check-studio check-atelier check`. The portable test checks the two export interfaces, relocates a kit, hides the originals and compares both outputs byte for byte on replay. It also checks material slots, pose recovery, 1 mm of displacement and rejection of invalid maps, tile sizes and occupied destinations.
 
 On Apple silicon with Blender 5.3.1, 512 square, 16 Prisma samples and 12 Cycles samples, the mean absolute difference per 8-bit RGB channel against reference.png was 5.75 for studio, 4.88 for morning and 11.70 for macro. The same corrected rigs with Blender's default display transform measured 24.22, 24.66 and 17.92 respectively. These observations depend on the shots and rendering setup. They are neither performance results nor an acceptance threshold. Khronos glTF Validator 2.0.0-dev.3.10 reported zero errors and warnings for all three kits, with informational non-power-of-two notices.

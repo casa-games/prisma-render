@@ -7,12 +7,18 @@ import subprocess
 import sys
 import tempfile
 
-cli = Path("studio-reference").resolve()
+cli = Path("prisma").resolve()
+photo_cli = [sys.executable, Path("studio/export_photo.py").resolve()]
 
 
 def run(*args, cwd=None, success=True):
     result = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
     assert (result.returncode == 0) == success, (result.stdout, result.stderr)
+    return result.stdout
+
+
+def glb_json(data):
+    return json.loads(data[20 : 20 + struct.unpack_from("<I", data, 12)[0]])
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -60,19 +66,19 @@ with tempfile.TemporaryDirectory() as tmp:
         cwd=moved,
     )
     assert (moved / "reference.png").read_bytes() == (moved / "repeat.png").read_bytes()
-    run(
-        cli,
-        "export",
-        "scene.json",
-        "--photo",
-        "photo.json",
-        "--out",
-        "repeat.glb",
-        cwd=moved,
-    )
+    # The original export stays editable and accepts no baking options.
+    plain = [cli, "export", "scene.json", "--out", "plain.glb"]
+    for flag, value in [("--photo", "photo.json"), ("--tile", "6")]:
+        run(*plain, flag, value, cwd=moved, success=False)
+        assert not (moved / "plain.glb").exists()
+    run(*plain, cwd=moved)
+    assert "images" not in glb_json((moved / "plain.glb").read_bytes())
+    repeat = [*photo_cli, "scene.json", "--photo", "photo.json", "--out", "repeat.glb"]
+    status = json.loads(run(*repeat, cwd=moved))
+    assert status["ok"] and status["images"] == 25 and status["lighting"] == "external"
     b = (moved / "model.glb").read_bytes()
     assert (moved / "repeat.glb").read_bytes() == b
-    doc = json.loads(b[20 : 20 + struct.unpack_from("<I", b, 12)[0]])
+    doc = glb_json(b)
     assert len(doc["images"]) == 25 and doc["animations"]
     assert all("bufferView" in x and "uri" not in x for x in doc["images"])
     assert str(root).encode() not in b
@@ -99,18 +105,11 @@ with tempfile.TemporaryDirectory() as tmp:
             dict(textures=dict(ivory=dict(height="white.ppm", displacement_mm=2)))
         )
     )
-    run(
-        cli,
-        "export",
-        "scene.json",
-        "--photo",
-        "height.json",
-        "--out",
-        "relief.glb",
-        cwd=moved,
-    )
-    relief = (moved / "relief.glb").read_bytes()
-    changed = json.loads(relief[20 : 20 + struct.unpack_from("<I", relief, 12)[0]])
+    relief = [*photo_cli, "scene.json", "--photo", "height.json", "--out"]
+    run(*relief, "relief.glb", "--time", "0.5", "--tile", "6", cwd=moved)
+    changed = glb_json((moved / "relief.glb").read_bytes())
+    imported = run(cli, "import", "relief.glb", "--out", "posed.json", cwd=moved)
+    assert json.loads(imported)["time"] == 0.5
 
     def ivory_min(d):
         prim = next(
@@ -121,14 +120,19 @@ with tempfile.TemporaryDirectory() as tmp:
         return d["accessors"][prim["attributes"]["POSITION"]]["min"][1]
 
     assert abs(ivory_min(changed) - ivory_min(doc) - 0.001) < 1e-6
+    run(*relief, "model.glb", cwd=moved, success=False)
+    assert (moved / "model.glb").read_bytes() == b
+    for tile in ("5", "65"):
+        error = run(*relief, "bad.glb", "--tile", tile, cwd=moved, success=False)
+        assert "tile" in json.loads(error)["error"]
+        assert not (moved / "bad.glb").exists()
     for bad in [
         {"color": "missing.ppm"},
         {"height": "white.ppm"},
     ]:
         (moved / "bad.json").write_text(json.dumps(dict(textures=dict(ivory=bad))))
         run(
-            cli,
-            "export",
+            *photo_cli,
             "scene.json",
             "--photo",
             "bad.json",

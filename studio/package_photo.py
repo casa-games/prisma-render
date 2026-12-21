@@ -4,13 +4,14 @@ import argparse
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import photo
 from model import read, require
 
-CLI = Path(__file__).resolve().parents[1] / "studio-reference"
+STUDIO = Path(__file__).resolve().parent
 
 
 def package(args):
@@ -41,28 +42,35 @@ def package(args):
                     slot[key] = copy_asset(slot[key], "ppm")
         shutil.copyfile(args.scene, root / "scene.json")
         (root / "photo.json").write_text(json.dumps(cfg, indent=2) + "\n")
-        for job, output, flags in [
-            ("export", "model.glb", ["--tile", str(args.tile)]),
-            (
+        inputs = ["scene.json", "--photo", "photo.json"]
+        subprocess.run(
+            [
+                sys.executable,
+                STUDIO / "export_photo.py",
+                *inputs,
+                "--out",
+                "model.glb",
+                "--tile",
+                str(args.tile),
+            ],
+            cwd=root,
+            check=True,
+        )
+        subprocess.run(
+            [
+                STUDIO.parent / "prisma",
                 "render",
+                *inputs,
+                "--out",
                 "reference.png",
-                ["--width", str(args.width), "--spp", str(args.spp)],
-            ),
-        ]:
-            subprocess.run(
-                [
-                    CLI,
-                    job,
-                    "scene.json",
-                    "--photo",
-                    "photo.json",
-                    "--out",
-                    output,
-                    *flags,
-                ],
-                cwd=root,
-                check=True,
-            )
+                "--width",
+                str(args.width),
+                "--spp",
+                str(args.spp),
+            ],
+            cwd=root,
+            check=True,
+        )
         require(not dest.exists(), "destination appeared during export")
         root.rename(dest)
 

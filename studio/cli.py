@@ -380,9 +380,6 @@ def main():
             p.add_argument("--out", required=True)
         if name in ("preview", "render", "export", "inspect", "live", "benchmark"):
             p.add_argument("--time", type=float, default=0)
-        if name == "export":
-            p.add_argument("--photo", help="Bake Studio materials from explicit photo settings into GLB")
-            p.add_argument("--tile", type=int, default=10, help="Atlas pixels per triangle edge (6-64)")
         if name in ("preview", "render"):
             p.add_argument(
                 "--photo",
@@ -448,15 +445,7 @@ def main():
         elif job == "benchmark":
             status.update(benchmark(session, args))
         elif job == "export":
-            if args.photo:
-                from portable import Bake
-
-                require(args.out.endswith(".glb") and 6 <= args.tile <= 64, "expected GLB and tile 6..64")
-                bake = Bake(session, read(args.photo), args.tile)
-                body = export.glb(session.model, lambda i: session.request(f"mesh {i}"), bake)
-                status.update(save(args.out, body), images=len(bake.images), lighting="external")
-            else:
-                status.update(session.action({"export": args.out}))
+            status.update(session.action({"export": args.out}))
         elif job in ("preview", "render"):
             opts = {
                 k: v
