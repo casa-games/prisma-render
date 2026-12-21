@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-from casa.render import render
+from casa.render import render, render_all
 
 
 def fixture():
@@ -62,3 +62,21 @@ class Lighting(unittest.TestCase):
                 self.assertGreater(lit[37, 80, 0], data["linear"][37, 80, 0] + 0.05)
                 # The silhouette has mixed coverage even where the centre ray misses.
                 np.testing.assert_array_equal(lit[:8], data["linear"][:8])
+
+    def test_artistic_treatments_share_geometry(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            scene = fixture()
+            images = []
+            for style in ("physical", "ink", "gouache"):
+                path = render(scene, out, style, 160)
+                images.append(path.read_bytes())
+                with np.load(out / "passes.npz") as data:
+                    if style == "physical":
+                        expected = data["object_id"]
+                    np.testing.assert_array_equal(expected, data["object_id"])
+            self.assertEqual(len(set(images)), 3)
+            plates = render_all(scene, out, 160)
+            self.assertEqual([p.read_bytes() for p in plates.values()], images)
+            with self.assertRaises(ValueError):
+                render(scene, out, "unknown", 160)
