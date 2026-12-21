@@ -6,6 +6,8 @@ The public fixture is a vaulted nursery block. The approach camera sees the kerb
 
 ## Start in the fork
 
+The [contribution checklist](contributions.md) explains the separate entry points and how to audit a fix before sharing it.
+
 Use a Mac with Xcode command-line tools and uv. The lock list pins NumPy for material fields and measurements, Pillow for PNG development and astc-encoder-py plus archspec for native block compression. The original C++ library and Studio controls remain independently testable.
 
 ```sh
