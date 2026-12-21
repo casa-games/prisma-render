@@ -469,6 +469,8 @@ class TextureIR:
     mime_type: str = ""
     data: bytes = b""
     is_encoded: bool = False
+    coord: int = 0
+    coord_override: int | None = None
     uv_offset: tuple[float, float] = (0.0, 0.0)
     uv_scale: tuple[float, float] = (1.0, 1.0)
     uv_rotation: float = 0.0
@@ -509,6 +511,8 @@ class MaterialIR:
     legacy_grain: float = 0.0
     base_color_tex: int = 0
     roughness_tex: int = 0
+    occlusion_tex: int = 0
+    occlusion_strength: float = 1.0
     normal_tex: int = 0
     height_tex: int = 0
     metallic_tex: int = 0
@@ -540,6 +544,7 @@ class GeometryIR:
     positions: list[tuple[float, float, float]] = field(default_factory=list)
     normals: list[tuple[float, float, float]] = field(default_factory=list)
     indices: list[int] = field(default_factory=list)
+    extra_uvs: dict[int, list[tuple[float, float]]] = field(default_factory=dict)
     uvs: list[tuple[float, float]] = field(default_factory=list)
     tangents: list[tuple[float, float, float, float]] = field(default_factory=list)
     joints: list[tuple[int, int, int, int]] = field(default_factory=list)
@@ -681,6 +686,9 @@ class SceneIR:
     skeletons: list[SkeletonIR] = field(default_factory=list)
     animations: list[AnimationClipIR] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # glTF interchange metadata, independent of the fixed PRMW v1 lighting ABI.
+    punctual: list[tuple[dict, list[float], str]] = field(default_factory=list)
+    required: list[str] = field(default_factory=list)
     extensions_used: list[str] = field(default_factory=list)
 
     def unique_triangles(self) -> int:
@@ -726,7 +734,7 @@ class SceneIR:
             "materials": len(self.materials),
             "textures": len(self.textures),
             "cameras": len(self.cameras),
-            "lights": len(self.lights),
+            "lights": len(self.lights) + len(self.punctual),
             "skeletons": len(self.skeletons),
             "animations": len(self.animations),
             "transform_tracks": sum(len(a.transform_tracks) for a in self.animations),
@@ -1309,6 +1317,17 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         extensions_used=list(doc.get("extensionsUsed", [])),
     )
 
+    supported = {"KHR_lights_punctual", "KHR_texture_transform",
+                 "KHR_materials_ior", "KHR_materials_transmission", "KHR_materials_volume",
+                 "KHR_materials_clearcoat", "KHR_materials_sheen", "KHR_materials_anisotropy",
+                 "KHR_materials_iridescence", "KHR_materials_emissive_strength"}
+    scene.required = list(doc.get("extensionsRequired", []))
+    for ext in scene.required:
+        _require(ext in supported, f"unsupported required extension: {ext}")
+    for ext in scene.extensions_used:
+        if ext not in supported:
+            scene.warnings.append(f"unsupported optional extension: {ext}")
+
     # 1. Textures (cache by (tex_index, color_space, transform_key) -> TextureId)
     tex_defs = doc.get("textures", [])
     sampler_defs = doc.get("samplers", [])
@@ -1325,7 +1344,11 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         off = tuple(float(x) for x in ext_tt.get("offset", (0.0, 0.0))) if has_tt else (0.0, 0.0)
         scl = tuple(float(x) for x in ext_tt.get("scale", (1.0, 1.0))) if has_tt else (1.0, 1.0)
         rot = float(ext_tt.get("rotation", 0.0)) if has_tt else 0.0
-        key = (tidx, color_space, has_tt, off, scl, rot)
+        coord = tex_info.get("texCoord", 0)
+        override = ext_tt.get("texCoord") if has_tt else None
+        for uv in (coord, override):
+            _require(uv is None or (type(uv) is int and uv >= 0), "invalid UV selection")
+        key = (tidx, color_space, has_tt, off, scl, rot, coord, override)
         if key in tex_cache:
             return tex_cache[key]
         img_idx = tdef.get("source")
@@ -1359,6 +1382,7 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
                 mime_type=mime,
                 data=payload,
                 is_encoded=is_enc,
+                coord=coord, coord_override=override,
                 uv_offset=(off[0], off[1]),
                 uv_scale=(scl[0], scl[1]),
                 uv_rotation=rot,
@@ -1402,6 +1426,11 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
         mr_tex = get_texture(pbr.get("metallicRoughnessTexture"), COLOR_LINEAR)
         mat.metallic_tex = mr_tex
         mat.roughness_tex = mr_tex
+        if "occlusionTexture" in mdef:
+            ao = mdef["occlusionTexture"]
+            mat.occlusion_tex = get_texture(ao, COLOR_LINEAR)
+            mat.occlusion_strength = float(ao.get("strength", 1))
+            _require(0 <= mat.occlusion_strength <= 1, "invalid occlusion strength")
         if "normalTexture" in mdef:
             nt = mdef["normalTexture"]
             mat.normal_tex = get_texture(nt, COLOR_LINEAR)
@@ -1490,6 +1519,13 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
                 if len(uvs) != len(positions):
                     uvs = []
 
+            extra_uvs = {}
+            for name, acc in attrs.items():
+                if name.startswith("TEXCOORD_") and name != "TEXCOORD_0" and not flat_normals:
+                    values = reader.read_accessor(acc)
+                    _require(len(values) == len(positions), "UV count mismatch")
+                    extra_uvs[int(name[9:])] = [(float(u), float(v)) for u, v in values]
+
             tangents: list[tuple[float, float, float, float]] = []
             if "TANGENT" in attrs and not flat_normals:
                 tangents = [(float(v[0]), float(v[1]), float(v[2]), float(v[3])) for v in reader.read_accessor(attrs["TANGENT"])]
@@ -1525,7 +1561,7 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
                 positions=positions,
                 normals=normals,
                 indices=indices,
-                uvs=uvs,
+                uvs=uvs, extra_uvs=extra_uvs,
                 tangents=tangents,
                 joints=joints,
                 weights=weights,
@@ -1590,6 +1626,7 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
     ident = _identity_mat4()
     for ridx in root_nodes:
         walk(ridx, ident)
+    active_nodes = visited.copy()
     # Also compute transforms for unreferenced nodes (e.g., skeleton joints).
     for nidx in range(len(node_defs)):
         if nidx not in visited and nidx not in parent_of:
@@ -1638,6 +1675,14 @@ def load_gltf(path: str | Path, flat_normals: bool = False) -> SceneIR:
             continue
         wmat = world_mats[nidx]
         nname = str(nd.get("name", f"node_{nidx}"))
+        key = "KHR_lights_punctual"
+        if nidx in active_nodes and key in nd.get("extensions", {}):
+            lights = doc.get("extensions", {}).get(key, {}).get("lights", [])
+            idx = nd["extensions"][key].get("light")
+            _require(type(idx) is int and 0 <= idx < len(lights), "invalid punctual light index")
+            light = lights[idx]
+            _require(light.get("type") in ("directional", "point", "spot"), "invalid light type")
+            scene.punctual.append((light, wmat, nname))
         if "camera" in nd:
             cidx = int(nd["camera"])
             _require(0 <= cidx < len(cam_defs), "camera index out of range")

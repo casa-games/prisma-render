@@ -242,6 +242,8 @@ def export_scene_glb(scene: SceneIR) -> bytes:
             return None
         info: dict[str, Any] = {"index": tex_id_to_idx[tid]}
         tex = tex_id_to_ir[tid]
+        if tex.coord:
+            info["texCoord"] = tex.coord
         if tex.has_uv_transform:
             info["extensions"] = {
                 "KHR_texture_transform": {
@@ -250,6 +252,8 @@ def export_scene_glb(scene: SceneIR) -> bytes:
                     "rotation": tex.uv_rotation,
                 }
             }
+            if tex.coord_override is not None:
+                info["extensions"]["KHR_texture_transform"]["texCoord"] = tex.coord_override
             extensions_used.add("KHR_texture_transform")
         return info
 
@@ -274,6 +278,8 @@ def export_scene_glb(scene: SceneIR) -> bytes:
             pbr["metallicRoughnessTexture"] = mrt
 
         mat: dict[str, Any] = {"name": m.name or f"mat_{m.id}", "pbrMetallicRoughness": pbr}
+        if m.occlusion_tex:
+            mat["occlusionTexture"] = dict(tex_info(m.occlusion_tex), strength=m.occlusion_strength)
         if m.normal_tex:
             nt = tex_info(m.normal_tex)
             if nt:
@@ -368,6 +374,8 @@ def export_scene_glb(scene: SceneIR) -> bytes:
         if len(g.normals) == len(g.positions):
             norm_list = [_norm3(n) for n in g.normals]
             attrs["NORMAL"] = pack_vec_accessor(norm_list, "VEC3", target=34962)
+        for index, coords in sorted(g.extra_uvs.items()):
+            attrs[f"TEXCOORD_{index}"] = pack_vec_accessor(coords, "VEC2", target=34962)
         if len(g.uvs) == len(g.positions):
             attrs["TEXCOORD_0"] = pack_vec_accessor(g.uvs, "VEC2", target=34962)
         if len(g.tangents) == len(g.positions):
@@ -634,6 +642,10 @@ def export_scene_glb(scene: SceneIR) -> bytes:
             )
 
     # Assemble valid glTF 2.0 JSON + GLB container.
+    punctual = "KHR_lights_punctual"
+    for i, (_, matrix, name) in enumerate(scene.punctual):
+        root_nodes.append(len(nodes))
+        nodes.append(dict(name=name, matrix=_clean_mat4(matrix), extensions={punctual: {"light": i}}))
     if not nodes:
         nodes.append({"name": scene.name or "empty"})
         root_nodes.append(0)
@@ -663,6 +675,14 @@ def export_scene_glb(scene: SceneIR) -> bytes:
         doc["bufferViews"] = buffer_views
     if buf:
         doc["buffers"] = [{"byteLength": len(buf)}]
+    if scene.punctual:
+        extensions_used.add(punctual)
+        doc["extensions"] = {punctual: {"lights": [entry[0] for entry in scene.punctual]}}
+    if scene.required:
+        missing = set(scene.required) - extensions_used
+        if missing:
+            raise ValueError(f"cannot preserve required extensions: {sorted(missing)}")
+        doc["extensionsRequired"] = sorted(scene.required)
     if extensions_used:
         doc["extensionsUsed"] = sorted(extensions_used)
 
