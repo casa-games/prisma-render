@@ -1,18 +1,4 @@
-# Casa Games · Prisma Render
-
-[Mac compiler and seven-batch proof](docs/casa.md) · [Asset formats](docs/geometry.md) · [Visual checks](docs/quality.md) · [Metal inspection](docs/apple.md)
-
-Build the nursery fixture from one source, then inspect the GLBs, baked lighting, illustrated frames and optional drive. Use a fresh output path.
-
-```sh
-make casa-setup
-./prisma build examples/nursery/site.json --astc --out build/first
-./prisma validate build/first
-```
-
-The Casa CLI replaces the old entry point. The [Studio photo workflow](docs/portable-assets.md) and examples below use the isolated `./studio-reference` command.
-
-## Prisma reference engine
+# Prisma Engine
 
 **Build 3D models in code. Render photorealistic images and animations on the CPU. No GPU required.**
 
@@ -118,11 +104,11 @@ The commands below save a new scene, preview it, render the final image
 and export the model. Use fresh filenames for each run.
 
 ```sh
-./studio-reference set out/espresso/studio.json materials.walnut.rough 0.45 --out out/wood.json
-./studio-reference preview out/wood.json --out out/draft.png
-./studio-reference render out/wood.json --photo out/espresso/studio-photo.json \
+./prisma set out/espresso/studio.json materials.walnut.rough 0.45 --out out/wood.json
+./prisma preview out/wood.json --out out/draft.png
+./prisma render out/wood.json --photo out/espresso/studio-photo.json \
   --width 512 --spp 64 --out out/wood.png
-./studio-reference export out/wood.json --out out/wood.glb
+./prisma export out/wood.json --out out/wood.glb
 ```
 
 - **Fast** is the default renderer. Use it for framing and quick edits. Keep the worker
@@ -152,8 +138,8 @@ per pixel. Look at how the grip reflects in the lacquer.
 ```sh
 make build/studio
 s=examples/studio/dial.json
-./studio-reference render "$s" --width 512 --spp 128 --out out/dial-fast.png
-./studio-reference render "$s" --photo examples/studio/tabletop.json \
+./prisma render "$s" --width 512 --spp 128 --out out/dial-fast.png
+./prisma render "$s" --photo examples/studio/tabletop.json \
   --width 512 --spp 128 --out out/dial.png
 ```
 

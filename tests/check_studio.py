@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / "studio-reference"
+CLI = ROOT / "prisma"
 SCENE = ROOT / "benchmarks/espresso/espresso.json"
 
 

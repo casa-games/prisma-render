@@ -8,7 +8,7 @@ The direct-light preview traces sixteen camera samples per pixel, including opaq
 
 For each image, `passes.npz` contains unclipped display inputs in linear RGB after sample outlier suppression (`linear`), first-hit range along the view ray in metres (`distance`), camera-facing world normals (`normal`) and one-based part indices (`object_id`). The sky has zero for distance, normal and ID. The center ray owns the geometry channels. Antialiased edge colors can cover several surfaces. The PNG adds a soft highlight halo and a film response.
 
-Run `build/venv/bin/python -m unittest discover -s tests -p test_render.py` to verify camera range, first hits and illumination on a controlled panel. The C++ compiler runs on demand after a source/header change. The one-entry in-memory cache includes the serialized scene and camera.
+Run `build/venv/bin/python -m unittest discover -s casa/tests -p test_render.py` to verify camera range, first hits and illumination on a controlled panel. The C++ compiler runs on demand after a source/header change. The one-entry in-memory cache includes the serialized scene and camera.
 
 ## Compare the three treatments
 

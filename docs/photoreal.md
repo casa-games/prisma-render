@@ -13,9 +13,9 @@ From the repository root, with the same C++20 and Python toolchain as Studio:
 make build/studio
 s=benchmarks/espresso/espresso.json
 p=benchmarks/espresso/photo
-./studio-reference preview "$s" --width 512 --out out/fast.png
-./studio-reference render "$s" --photo "$p/studio.json" --width 512 --spp 64 --out out/studio.png
-./studio-reference render "$s" --photo "$p/control.json" --width 384 --spp 64 --out out/linear.exr
+./prisma preview "$s" --width 512 --out out/fast.png
+./prisma render "$s" --photo "$p/studio.json" --width 512 --spp 64 --out out/studio.png
+./prisma render "$s" --photo "$p/control.json" --width 384 --spp 64 --out out/linear.exr
 ```
 
 Use fresh output paths. The first command after compilation uses Fast. The
@@ -47,7 +47,7 @@ floor. The camera still comes from the scene. Photoreal replaces the Fast
 backdrop and lighting; it does not reuse the Fast contact-shadow heuristic.
 
 ```sh
-./studio-reference live benchmarks/espresso/espresso.json <<'JSONL'
+./prisma live benchmarks/espresso/espresso.json <<'JSONL'
 {"render":{"width":256,"spp":32,"photo":{"f_stop":8,"focus_mm":854,"ev":-0.3,"denoise":true},"out":"out/focus.png"}}
 {"preview":{"width":256,"out":"out/edit.png"}}
 JSONL

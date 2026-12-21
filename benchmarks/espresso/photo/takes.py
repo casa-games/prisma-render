@@ -465,7 +465,7 @@ def main():
             continue
         subprocess.run(
             [
-                ROOT / "studio-reference",
+                ROOT / "prisma",
                 "render",
                 data,
                 "--photo",

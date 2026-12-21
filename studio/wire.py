@@ -2,7 +2,7 @@
 
 C++ counterpart: include/prisma/wire.hpp (little-endian, 24-byte header, IEEE CRC-32).
 Designed to sit alongside the existing transactional JSONL channel without breaking
-any current ./studio-reference command.
+any current ./prisma command.
 """
 
 from dataclasses import dataclass

@@ -68,7 +68,7 @@ def cook(a, scene, out):
 
     store = Store(a.cache)
     (out / "scene.json").write_bytes(encode(scene))
-    shared = ["casa/cli.py", "casa/store.py", "requirements-casa.txt"]
+    shared = ["casa/cli.py", "casa/store.py", "casa/requirements.txt"]
     if a.command == "build":
 
         def model(path):
@@ -169,7 +169,9 @@ def run(a):
 
 
 def main():
-    parser = Parser(prog="prisma")
+    parser = Parser(
+        prog="casa-prisma", epilog="See docs/casa/README.md for the Mac workflow."
+    )
     subs = parser.add_subparsers(dest="command", required=True)
     for name in (
         "doctor",

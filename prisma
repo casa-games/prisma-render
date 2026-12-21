@@ -1,9 +1,2 @@
 #!/bin/sh
-set -eu
-root=$(CDPATH='' cd "$(dirname "$0")" && pwd)
-if [ ! -x "$root/build/venv/bin/python" ]; then
-    echo '{"ok":false,"code":"SETUP","action":"run make casa-setup in the fork"}'
-    exit 1
-fi
-export PYTHONPATH="$root"
-exec "$root/build/venv/bin/python" -P -m casa.cli "$@"
+exec python3 "$(dirname "$0")/studio/cli.py" "$@"

@@ -8,8 +8,8 @@ Use a Mac with Metal, Swift 6.4, macOS 27.3, ffmpeg including libx264 and a sepa
 
 ```sh
 export DAWN_ENGINE="/path/to/Dawn/MVP/Engine"
-./prisma build examples/nursery/site.json --out build/review --engine "$DAWN_ENGINE" --drive --astc
-build/venv/bin/python -m unittest -v tests.test_apple
+./casa-prisma build casa/examples/nursery/site.json --out build/review --engine "$DAWN_ENGINE" --drive --astc
+build/venv/bin/python -m unittest -v casa.tests.test_apple
 ```
 
 The native test runs only with DAWN_ENGINE set. It validates the projection and monotonic station on every sample and compares every decoded frame to its predecessor. The independent packing test verifies the transform, units, normal, coordinate sign and UV bounds of a rotated box without requiring Metal.

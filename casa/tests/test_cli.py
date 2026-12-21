@@ -12,7 +12,7 @@ from casa.store import ROOT
 class CLI(unittest.TestCase):
     def call(self, *args, ok=True):
         p = subprocess.run(
-            [ROOT / "prisma", *args], cwd=self.temp, capture_output=True, text=True
+            [ROOT / "casa-prisma", *args], cwd=self.temp, capture_output=True, text=True
         )
         report = json.loads(p.stdout)
         self.assertEqual(
@@ -26,7 +26,24 @@ class CLI(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.temp = Path(temp.name)
-        self.site = ROOT / "examples/nursery/site.json"
+        self.site = ROOT / "casa/examples/nursery/site.json"
+
+    def test_launchers(self):
+        for command, expected, excluded in (
+            ("prisma", "Prisma Studio", "casa-prisma"),
+            ("casa-prisma", "casa-prisma", "Prisma Studio"),
+        ):
+            help_text = subprocess.check_output(
+                [ROOT / command, "--help"], cwd=self.temp, text=True
+            )
+            self.assertIn(expected, help_text)
+            self.assertNotIn(excluded, help_text)
+        studio = subprocess.run(
+            [ROOT / "prisma", "doctor"], cwd=self.temp, capture_output=True, text=True
+        )
+        self.assertNotEqual(studio.returncode, 0)
+        self.assertFalse(json.loads(studio.stdout)["ok"])
+        self.assertEqual(self.call("export", ok=False)["field"], "arguments")
 
     def test_cli(self):
         self.assertEqual(self.call("doctor")["sceneVersion"], 1)

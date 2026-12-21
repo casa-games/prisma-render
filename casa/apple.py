@@ -98,9 +98,10 @@ def drive(scene, out, engine=None, size=960):
         from .geometry import build
 
         build(scene, out, astc=True)
-    scratch = ROOT / "build/apple"
+    scratch = ROOT / "build/casa-native"
+    native = Path(__file__).with_name("native")
     subprocess.run(
-        ["swift", "build", "--package-path", ROOT / "apple", "--scratch-path", scratch],
+        ["swift", "build", "--package-path", native, "--scratch-path", scratch],
         env=dict(os.environ, DAWN_ENGINE=str(Path(engine).resolve())),
         check=True,
         stdout=subprocess.DEVNULL,
@@ -127,7 +128,7 @@ def drive(scene, out, engine=None, size=960):
         )
         (work / "drive.json").write_text(json.dumps(meta))
         with subprocess.Popen(
-            [scratch / "debug/Drive", work, ROOT / "apple/Drive.metal"],
+            [scratch / "debug/Drive", work, native / "Drive.metal"],
             stdout=subprocess.PIPE,
         ) as proc:
             subprocess.run(

@@ -92,7 +92,7 @@ def main():
         config.write_text(json.dumps(settings))
         subprocess.run(
             [
-                ROOT / "studio-reference",
+                ROOT / "prisma",
                 "render",
                 data,
                 "--photo",

@@ -7,7 +7,7 @@ from casa.store import ROOT
 
 class Assembly(unittest.TestCase):
     def setUp(self):
-        self.site = read(ROOT / "examples/nursery/site.json")
+        self.site = read(ROOT / "casa/examples/nursery/site.json")
 
     def test_power(self):
         a, b, c = (

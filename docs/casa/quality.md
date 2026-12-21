@@ -1,8 +1,8 @@
 # Reading the visual checks
 
-[Quality code](../casa/quality.py) and [known image pairs](../tests/test_quality.py) distinguish numerical differences from production decisions. Use two opaque RGB PNGs of the same dimensions and sRGB encoding. Render the same view, sample count and lighting when checking a regression. No resampling, registration, ICC conversion or alpha compositing occurs.
+[Quality code](../../casa/quality.py) and [known image pairs](../../casa/tests/test_quality.py) distinguish numerical differences from production decisions. Use two opaque RGB PNGs of the same dimensions and sRGB encoding. Render the same view, sample count and lighting when checking a regression. No resampling, registration, ICC conversion or alpha compositing occurs.
 
-From the fork root after `make casa-setup`, substitute an existing kit path for `build/kit`.
+From the fork root after `make -f casa/Makefile setup`, substitute an existing kit path for `build/kit`.
 
 ```sh
 build/venv/bin/python - <<'PY'

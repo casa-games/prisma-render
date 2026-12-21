@@ -166,11 +166,3 @@ check-editor: build/studio
 .PHONY: check-portable
 check-portable: build/studio
 	python3 tests/check_portable.py
-
-.PHONY: casa-setup check-casa
-casa-setup:
-	uv venv --allow-existing --python 3.13 build/venv
-	uv pip install --python build/venv/bin/python -r requirements-casa.txt
-
-check-casa:
-	build/venv/bin/python -m unittest discover -s tests -p 'test_*.py'

@@ -18,7 +18,7 @@ class Apple(unittest.TestCase):
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.out = Path(root.name)
-        site = json.loads((apple.ROOT / "examples/nursery/site.json").read_text())
+        site = json.loads((apple.ROOT / "casa/examples/nursery/site.json").read_text())
         self.scene = vault.generate(site)
 
     def test_transforms_and_vertex_layout(self):

@@ -1,6 +1,6 @@
 # Casa geometry and textures
 
-The scene compiler and the CPU reference renderer share [one primitive implementation](../casa/geometry.py). A part uses full dimensions in metres, local axes with Y up, local X then Y then Z rotations in radians, and a centre in world space. Only rigid transforms are emitted. A box or Y-axis cylinder of the same size and material reuses one indexed mesh at every placement. This saves storage. A runtime still decides how to batch draws.
+The scene compiler and the CPU reference renderer share [one primitive implementation](../../casa/geometry.py). A part uses full dimensions in metres, local axes with Y up, local X then Y then Z rotations in radians, and a centre in world space. Only rigid transforms are emitted. A box or Y-axis cylinder of the same size and material reuses one indexed mesh at every placement. This saves storage. A runtime still decides how to batch draws.
 
 ## Which files belong together?
 
@@ -31,4 +31,4 @@ The report compares raw ASTC bytes to equivalent unpacked RGBA8 bytes at both le
 
 ## Checks
 
-Run `make casa-setup`, then `build/venv/bin/python -m unittest discover -s tests -p test_geometry.py`. The [tests](../tests/test_geometry.py) check triangle winding, UV orientation, tangent bases, the cylinder seam, a known world rotation, non-overlapping allocations, metre scale, material samples in the emitted PNGs, mesh reuse, detail reduction, stable bytes and ASTC decoding. The unit fixture is synthetic. Run the actual application scene through a GLB validator and inspect it in motion as an additional check.
+Run `make -f casa/Makefile setup`, then `build/venv/bin/python -m unittest discover -s casa/tests -p test_geometry.py`. The [tests](../../casa/tests/test_geometry.py) check triangle winding, UV orientation, tangent bases, the cylinder seam, a known world rotation, non-overlapping allocations, metre scale, material samples in the emitted PNGs, mesh reuse, detail reduction, stable bytes and ASTC decoding. The unit fixture is synthetic. Run the actual application scene through a GLB validator and inspect it in motion as an additional check.
