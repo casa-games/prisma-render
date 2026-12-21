@@ -10,7 +10,7 @@ from pathlib import Path
 import photo
 from model import read, require
 
-CLI = Path(__file__).resolve().parents[1] / "prisma"
+CLI = Path(__file__).resolve().parents[1] / "studio-reference"
 
 
 def package(args):

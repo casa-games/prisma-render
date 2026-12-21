@@ -15,16 +15,16 @@ do not overwrite files. Examples assume a little-endian host with 32-bit floats.
 ```sh
 make build/studio
 s=benchmarks/espresso/espresso.json
-./prisma validate "$s"
-./prisma inspect "$s" --time 2.5
-./prisma preview "$s" --out out/first.png
-./prisma set "$s" parts.boiler.radius 52 --out out/narrow.json
-./prisma set out/narrow.json parts.boiler.material '"enamel"' --out out/green.json
-./prisma diff "$s" out/green.json
-./prisma render out/green.json --width 1080 --spp 32 --out out/final.png
-./prisma export out/green.json --out out/model.glb
-./prisma import out/model.glb --out out/recovered.json
-./prisma diff out/green.json out/recovered.json
+./studio-reference validate "$s"
+./studio-reference inspect "$s" --time 2.5
+./studio-reference preview "$s" --out out/first.png
+./studio-reference set "$s" parts.boiler.radius 52 --out out/narrow.json
+./studio-reference set out/narrow.json parts.boiler.material '"enamel"' --out out/green.json
+./studio-reference diff "$s" out/green.json
+./studio-reference render out/green.json --width 1080 --spp 32 --out out/final.png
+./studio-reference export out/green.json --out out/model.glb
+./studio-reference import out/model.glb --out out/recovered.json
+./studio-reference diff out/green.json out/recovered.json
 ```
 
 The last command returns an empty `changed` array. `diff` validates both
@@ -73,8 +73,8 @@ pointer together without moving the scale. After [rendering the original](../REA
 change the Y rotation from 108 to 243 degrees:
 
 ```sh
-./prisma set examples/studio/dial.json parts.rotor.rot.1 243 --out out/turned.json
-./prisma render out/turned.json --photo examples/studio/tabletop.json \
+./studio-reference set examples/studio/dial.json parts.rotor.rot.1 243 --out out/turned.json
+./studio-reference render out/turned.json --photo examples/studio/tabletop.json \
   --width 512 --spp 128 --out out/turned.png
 ```
 
@@ -86,7 +86,7 @@ Focus follows the scene's camera target unless you set `focus_mm`.
 ## Keep a worker alive
 
 ```sh
-./prisma live benchmarks/espresso/espresso.json <<'JSONL'
+./studio-reference live benchmarks/espresso/espresso.json <<'JSONL'
 {"set":{"materials.chrome.rough":0.19}}
 {"set":{"parts.boiler.radius":52},"time":2.5}
 {"preview":{"out":"out/live.png","workers":4}}
@@ -103,7 +103,7 @@ are also valid. Close stdin to exit. For example:
 ```python
 import json, subprocess
 
-with subprocess.Popen(["./prisma", "live", "benchmarks/espresso/espresso.json"],
+with subprocess.Popen(["./studio-reference", "live", "benchmarks/espresso/espresso.json"],
                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
     assert json.loads(p.stdout.readline())["ok"]
     for radius in (52, 53):
@@ -126,7 +126,7 @@ with subprocess.Popen(["./prisma", "live", "benchmarks/espresso/espresso.json"],
   meshes. Repeated shapes still occupy separate world-space triangles for tracing.
 - `native_ms` measures the worker update, `update_ms` includes Python scene
   validation and worker I/O. Neither includes process launch or rendering.
-  `./prisma benchmark SCENE --width 512 --workers 4 --runs 10` measures
+  `./studio-reference benchmark SCENE --width 512 --workers 4 --runs 10` measures
   warm CPU preview through PNG save, skips one warm-up and checks identical
   files. See [the measured JSONL round trips](../benchmarks/espresso/README.md).
 - `save` stores the editable **tracks**, not a frozen pose. Supply `--time`
@@ -209,7 +209,7 @@ python3 -m venv build/csg-env
 . build/csg-env/bin/activate
 python3 -m pip install --only-binary=:all: -r studio/requirements-csg.txt
 make check-csg
-./prisma export benchmarks/espresso/bracket.json --out out/mount.glb
+./studio-reference export benchmarks/espresso/bracket.json --out out/mount.glb
 ```
 
 See the [nested union and through-cut](../benchmarks/espresso/bracket.json).
@@ -251,7 +251,7 @@ that transform; the integrator still caps each camera sample at 10.
 Both paths accept an optional render-time plume, for example:
 
 ```sh
-./prisma preview benchmarks/espresso/espresso.json --out out/vapor.png \
+./studio-reference preview benchmarks/espresso/espresso.json --out out/vapor.png \
   --vapor '{"base":[-6,70,70],"height":50,"density":1.15,"seconds":4.8}'
 ```
 

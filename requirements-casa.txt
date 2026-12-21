@@ -1,0 +1,4 @@
+numpy==2.5.5
+pillow==13.0.0
+astc-encoder-py==0.1.12
+archspec==0.2.9

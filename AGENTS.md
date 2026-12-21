@@ -6,7 +6,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 ## Project
 
 - Prisma Engine: standalone offline C++20 renderer for product imagery.
-- Repository: `Mdx2025/prisma-render`.
+- Repository: `casa-games/prisma-render`. The Casa CLI is ./prisma (casa/). Studio fixtures use ./studio-reference. Bootstrap with make casa-setup, then run make check-casa. Keep private scenes and generated kits out of Git.
 
 ## Commands
 

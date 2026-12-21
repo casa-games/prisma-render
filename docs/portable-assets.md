@@ -24,7 +24,7 @@ Swap both occurrences of studio in the shot filenames for morning or macro to in
 To generate just the textured model, run the following from the repository root after preparing shots.
 
 ```sh
-./prisma export "$work/shots/studio.json" --photo "$work/shots/studio-photo.json" --out "$work/model.glb"
+./studio-reference export "$work/shots/studio.json" --photo "$work/shots/studio-photo.json" --out "$work/model.glb"
 ```
 
 Omit --photo for the original editable export. A bare GLB never loads an external lighting rig automatically. The CLI reports lighting as external.

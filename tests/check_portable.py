@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-cli = Path("prisma").resolve()
+cli = Path("studio-reference").resolve()
 
 
 def run(*args, cwd=None, success=True):

@@ -69,8 +69,8 @@ is a comparison of the complete looks, not an isolated test of one effect.
 ```sh
 make build/studio
 s=benchmarks/espresso/espresso.json
-./prisma render "$s" --width 768 --spp 128 --out out/fast.png
-./prisma render "$s" --width 768 --spp 128 --photo benchmarks/espresso/photo/studio.json --out out/photo.png
+./studio-reference render "$s" --width 768 --spp 128 --out out/fast.png
+./studio-reference render "$s" --width 768 --spp 128 --photo benchmarks/espresso/photo/studio.json --out out/photo.png
 ```
 
 ## Make and edit a take
@@ -89,9 +89,9 @@ For a **before and after** with the camera from the original 2048-pixel
 Espresso still, keep the V2 model but restore the original camera:
 
 ```sh
-./prisma set out/finals/studio.json camera '{"eye":[465,364,760],"target":[0,138,9],"fov":27.6}' --out out/finals/overlay.json
-./prisma render benchmarks/espresso/espresso.json --width 2048 --spp 64 --out out/finals/before.png
-./prisma render out/finals/overlay.json --photo out/finals/studio-photo.json --width 2048 --spp 256 --out out/finals/after.png
+./studio-reference set out/finals/studio.json camera '{"eye":[465,364,760],"target":[0,138,9],"fov":27.6}' --out out/finals/overlay.json
+./studio-reference render benchmarks/espresso/espresso.json --width 2048 --spp 64 --out out/finals/before.png
+./studio-reference render out/finals/overlay.json --photo out/finals/studio-photo.json --width 2048 --spp 256 --out out/finals/after.png
 ```
 
 The pose and perspective match. The geometry, material detail, lights,
@@ -112,9 +112,9 @@ For one shot, append `--shots macro`. To start with editable inputs only:
 
 ```sh
 python3 "$p/takes.py" out/recipes --prepare-only
-./prisma set out/recipes/studio.json materials.walnut.rough 0.45 --out out/wood.json
-./prisma render out/wood.json --photo out/recipes/studio-photo.json --width 512 --spp 64 --out out/wood.png
-./prisma export out/wood.json --out out/wood.glb
+./studio-reference set out/recipes/studio.json materials.walnut.rough 0.45 --out out/wood.json
+./studio-reference render out/wood.json --photo out/recipes/studio-photo.json --width 512 --spp 64 --out out/wood.png
+./studio-reference export out/wood.json --out out/wood.glb
 ```
 
 The **scene** JSON contains the actual model and camera. The **photo**
@@ -331,9 +331,9 @@ at 512 samples, seed 761, is the reference. It measures agreement with
 ```sh
 python3 benchmarks/espresso/photo/takes.py build/models --prepare-only
 for name in studio morning macro; do
-  ./prisma export "build/models/$name.json" --out "build/models/$name.glb"
+  ./studio-reference export "build/models/$name.json" --out "build/models/$name.glb"
   for t in 0 3 4; do
-    ./prisma inspect "build/models/$name.json" --time "$t"
+    ./studio-reference inspect "build/models/$name.json" --time "$t"
   done > "build/models/$name-inspection.jsonl"
 done
 blender -b --factory-startup --python-exit-code 1 --python tests/photo_blender.py -- build/models

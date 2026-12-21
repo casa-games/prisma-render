@@ -28,13 +28,13 @@ Use a fresh output directory. From the repository root:
 ```sh
 make build/studio
 s=benchmarks/espresso/espresso.json
-./prisma inspect "$s"
-./prisma preview "$s" --out out/draft.png
-./prisma live "$s" < benchmarks/espresso/finish.jsonl
-./prisma render "$s" --width 1440 --spp 48 --workers 4 --out out/hero.png
-./prisma render out/espresso-lacquer.json --width 1440 --spp 48 --workers 4 --out out/lacquer.png
-./prisma export "$s" --out out/Espresso.glb
-./prisma export "$s" --time 2.5 --out out/lever-down.obj
+./studio-reference inspect "$s"
+./studio-reference preview "$s" --out out/draft.png
+./studio-reference live "$s" < benchmarks/espresso/finish.jsonl
+./studio-reference render "$s" --width 1440 --spp 48 --workers 4 --out out/hero.png
+./studio-reference render out/espresso-lacquer.json --width 1440 --spp 48 --workers 4 --out out/lacquer.png
+./studio-reference export "$s" --out out/Espresso.glb
+./studio-reference export "$s" --time 2.5 --out out/lever-down.obj
 ```
 
 For the 2048 × 2048 stills use `--width 2048 --spp 64` and new output paths.

@@ -68,8 +68,8 @@ without writing an intermediate scene. Use a new path for each output.
 ```sh
 make build/studio
 s=benchmarks/espresso/espresso.json
-./prisma preview "$s" --webgpu --width 512 --spp 16 --progressive out/stages --out out/gpu.png
-./prisma preview "$s" --width 512 --spp 16 --workers 4 --depth 1 --out out/cpu.png
+./studio-reference preview "$s" --webgpu --width 512 --spp 16 --progressive out/stages --out out/gpu.png
+./studio-reference preview "$s" --width 512 --spp 16 --workers 4 --depth 1 --out out/cpu.png
 python3 tests/studio_gpu.py
 ```
 

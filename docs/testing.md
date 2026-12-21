@@ -96,7 +96,7 @@ process, never an open project. It uses an empty scene for each import.
 
 ```sh
 s=benchmarks/espresso/espresso.json
-for t in 0 3 4; do ./prisma inspect "$s" --time "$t"; done > build/espresso/inspection.jsonl
+for t in 0 3 4; do ./studio-reference inspect "$s" --time "$t"; done > build/espresso/inspection.jsonl
 blender --background --factory-startup --python-exit-code 1 --python tests/espresso_blender.py -- build/espresso
 ```
 
