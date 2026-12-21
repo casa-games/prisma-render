@@ -1,5 +1,7 @@
 # Prisma Engine
 
+[Casa Games portable GLB and lighting workflow](docs/portable-assets.md)
+
 **Build 3D models in code. Render photorealistic images and animations on the CPU. No GPU required.**
 
 Prisma is an experimental C++20 engine for developers and AI coding agents.

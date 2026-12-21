@@ -162,3 +162,7 @@ check-geoanim: build/test-geoanim build/bench-geoanim
 check-editor: build/studio
 	python3 tests/check_editor.py
 # === /studio-interactive ===
+
+.PHONY: check-portable
+check-portable: build/studio
+	python3 tests/check_portable.py

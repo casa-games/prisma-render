@@ -1,7 +1,10 @@
 """Compare selected glTF semantics before and after SceneIR conversion."""
 
 from pathlib import Path
-import sys, json, struct, tempfile
+import sys
+import json
+import struct
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studio"))
 from gltf_import import load_gltf, GltfError

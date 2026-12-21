@@ -10,6 +10,8 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 
 ## Commands
 
+- Casa Games portable assets: see [workflow](docs/portable-assets.md). Use make check-assets and make check-portable for GLB changes. Keep kits outside Git.
+
 - For interactive review links, use `make preview` after installing example dependencies. Serve only `build/preview/`. Reuse `viewer/camera.mjs` for smooth interaction; do not replace the viewer with stills.
 - Run `make check` for the core. Use the README for Berry POP dependencies and `make demo`.
 - Studio: `make check-studio` checks the worker and the JSON CLI. See `docs/studio.md` for optional CSG, `docs/compute.md` for Studio WebGPU and `benchmarks/espresso/README.md` for the offline proof. Use fresh output paths.

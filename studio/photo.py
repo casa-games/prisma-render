@@ -61,24 +61,27 @@ def settings(options, materials):
         "invalid texture slot",
     )
     for name in materials:
-        m = maps.get(name, {})
-        fields(
-            m,
-            "",
-            "pattern color roughness normal height scale_mm displacement_mm plane",
-        )
-        pattern = m.get("pattern", "plain")
-        patterns = ("plain", "wood", "brushed", "glaze", "foam", "liquid")
-        require(pattern in patterns, "unknown texture pattern")
-        yield patterns.index(pattern)
-        plane = m.get("plane", "xz")
-        require(plane in ("xy", "xz", "yz"), "invalid texture plane")
-        yield ("xy", "xz", "yz").index(plane)
-        yield number(m.get("scale_mm", 50), 0.01, 5000)
-        yield number(m.get("displacement_mm", 0), -100, 100)
-        require(
-            ("height" in m) == ("displacement_mm" in m),
-            "height and displacement_mm must be paired",
-        )
-        for key in ("color", "roughness", "normal", "height"):
-            yield asset(m[key]) if key in m else "-"
+        yield from texture(maps.get(name, {}))
+
+
+def texture(m):
+    fields(
+        m,
+        "",
+        "pattern color roughness normal height scale_mm displacement_mm plane",
+    )
+    pattern = m.get("pattern", "plain")
+    patterns = ("plain", "wood", "brushed", "glaze", "foam", "liquid")
+    require(pattern in patterns, "unknown texture pattern")
+    yield patterns.index(pattern)
+    plane = m.get("plane", "xz")
+    require(plane in ("xy", "xz", "yz"), "invalid texture plane")
+    yield ("xy", "xz", "yz").index(plane)
+    yield number(m.get("scale_mm", 50), 0.01, 5000)
+    yield number(m.get("displacement_mm", 0), -100, 100)
+    require(
+        ("height" in m) == ("displacement_mm" in m),
+        "height and displacement_mm must be paired",
+    )
+    for key in ("color", "roughness", "normal", "height"):
+        yield asset(m[key]) if key in m else "-"
