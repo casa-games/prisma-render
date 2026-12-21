@@ -57,3 +57,23 @@ def noise(p, seed):
         h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF
         out += weight * ((h ^ (h >> 16)) / 4294967295)
     return out
+
+
+def preview(mat, out):
+    """One square metre of the finish on the XY plane, independent of lighting."""
+    from PIL import Image
+
+    axis = np.linspace(-0.5, 0.5, 512)
+    x, y = np.meshgrid(axis, -axis)
+    color, rough, metal = sample(mat, np.stack((x, y, x * 0), axis=-1))
+    srgb = np.where(
+        color <= 0.0031308, color * 12.92, 1.055 * color ** (1 / 2.4) - 0.055
+    )
+    for name, a in [("color", srgb), ("metallic", metal), ("roughness", rough)]:
+        Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(
+            out / (name + ".png")
+        )
+    return dict(
+        roughness=[float(rough.min()), float(rough.max())],
+        metallic=[float(metal.min()), float(metal.max())],
+    )
