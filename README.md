@@ -1,6 +1,18 @@
-# Prisma Engine
+# Casa Games · Prisma Render
 
-[Casa Games portable GLB and lighting workflow](docs/portable-assets.md)
+[Mac compiler and seven-batch proof](docs/casa.md) · [Asset formats](docs/geometry.md) · [Visual checks](docs/quality.md) · [Metal inspection](docs/apple.md)
+
+Build the nursery fixture from one source, then inspect the GLBs, baked lighting, illustrated frames and optional drive. Use a fresh output path.
+
+```sh
+make casa-setup
+./prisma build examples/nursery/site.json --astc --out build/first
+./prisma validate build/first
+```
+
+The Casa CLI replaces the old entry point. The [Studio photo workflow](docs/portable-assets.md) and examples below use the isolated `./studio-reference` command.
+
+## Prisma reference engine
 
 **Build 3D models in code. Render photorealistic images and animations on the CPU. No GPU required.**
 

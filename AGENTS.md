@@ -6,7 +6,7 @@ Keep it short and true. When a task changes a command, folder or rule below, upd
 ## Project
 
 - Prisma Engine: standalone offline C++20 renderer for product imagery.
-- Repository: `casa-games/prisma-render`. The Casa CLI is ./prisma (casa/). Studio fixtures use ./studio-reference. Bootstrap with make casa-setup, then run make check-casa. Keep private scenes and generated kits out of Git.
+- Repository: `casa-games/prisma-render`. Start with [the Mac compiler](docs/casa.md). The Casa CLI is ./prisma (casa/). Studio fixtures use ./studio-reference. Bootstrap with make casa-setup, then run make check-casa. Keep private scenes and generated kits out of Git. For changes to apple/ set DAWN_ENGINE to a local Swift package and run make check-casa with the native drive enabled. Record physical-device performance separately.
 
 ## Commands
 
