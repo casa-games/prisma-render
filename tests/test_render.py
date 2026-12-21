@@ -1,0 +1,64 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from casa.render import render
+
+
+def fixture():
+    return dict(
+        environment=dict(
+            sky=[0.01, 0.02, 0.06],
+            ambient=[0.02, 0.04, 0.15],
+            sun=[1, 1, 1],
+            sunlight=[0, 0, 0],
+        ),
+        camera=dict(eye=[0, 0, 10], target=[0, 0, 0], fov=50),
+        lights=[dict(position=[1, 1, 3], power=60, color=[1, 0.5, 0.15], size=0.5)],
+        materials={
+            "wall": dict(
+                color=[0.5, 0.5, 0.5],
+                emission=[0, 0, 0],
+                roughness=0.75,
+                metallic=0,
+                opacity=1,
+            )
+        },
+        parts=[
+            dict(
+                id="panel",
+                size=[6, 5, 2],
+                shape="box",
+                material="wall",
+                center=[0, 0, 0],
+                rotation=[0, 0, 0],
+                lod=1,
+            )
+        ],
+    )
+
+
+class Lighting(unittest.TestCase):
+    def test_light_change_preserves_geometry(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            scene = fixture()
+            render(scene, out, "physical", 160)
+            with np.load(out / "passes.npz") as data:
+                lit = data["linear"]
+                depth = data["distance"]
+                ids = data["object_id"]
+                normal = data["normal"]
+                self.assertAlmostEqual(depth[37, 80], 9, places=2)
+                np.testing.assert_allclose(normal[37, 80], [0, 0, 1])
+                self.assertEqual(ids[37, 80], 1)
+                self.assertEqual(ids[0, 0], 0)
+            scene["lights"][0]["power"] = 0
+            render(scene, out, "physical", 160)
+            with np.load(out / "passes.npz") as data:
+                np.testing.assert_array_equal(depth, data["distance"])
+                self.assertGreater(lit[37, 80, 0], data["linear"][37, 80, 0] + 0.05)
+                # The silhouette has mixed coverage even where the centre ray misses.
+                np.testing.assert_array_equal(lit[:8], data["linear"][:8])
