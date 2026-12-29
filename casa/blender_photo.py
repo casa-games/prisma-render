@@ -64,7 +64,6 @@ if "f_stop" in cfg:
     )
 world = bpy.data.worlds.new("Studio")
 scene.world = world
-world.use_nodes = True
 nodes = world.node_tree.nodes
 link = world.node_tree.links.new
 bg = nodes.get("Background")
@@ -138,7 +137,6 @@ if radius:
         )
         ground = bpy.context.object
     floor = bpy.data.materials.new("Ground")
-    floor.use_nodes = True
     shader = floor.node_tree.nodes.get("Principled BSDF")
     shader.inputs["Base Color"].default_value = (*cfg.get("floor", [0.4] * 3), 1)
     shader.inputs["Roughness"].default_value = cfg.get("floor_rough", 0.55)
@@ -151,7 +149,7 @@ scene.render.resolution_percentage = 100
 
 # Match the display curve in include/prisma/photoreal.hpp instead of applying
 # Blender's default view transform a second time. Blender bundles NumPy.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "studio"))
 from export import png  # noqa: E402
 
 with tempfile.TemporaryDirectory() as tmp:

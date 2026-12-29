@@ -14,7 +14,6 @@ SHARED = {
     "docs/portable-assets.md",
     "runtime/webgpu/daemon.mjs",
     "studio/bake.hpp",
-    "studio/blender_photo.py",
     "studio/export.py",
     "studio/export_photo.py",
     "studio/gltf_export_ir.py",
@@ -24,7 +23,6 @@ SHARED = {
     "studio/photo.py",
     "studio/portable.py",
     "tests/check_editor.py",
-    "tests/check_interchange.py",
     "tests/check_portable.py",
     "tests/check_webgpu_runtime.py",
 }
