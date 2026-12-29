@@ -8,7 +8,7 @@ The public fixture is a vaulted nursery block. The approach camera sees the kerb
 
 The [contribution checklist](contributions.md) explains the separate entry points and how to audit a fix before sharing it.
 
-Use a Mac with Xcode command-line tools and uv. The lock list pins NumPy for material fields and measurements, Pillow for PNG development and astc-encoder-py plus archspec for native block compression. The original C++ library and Studio controls remain independently testable.
+Use a Mac with Xcode command-line tools and uv. Setup recreates the dedicated `build/venv` with CPython 3.15.3 and synchronizes the exact wheel set in [requirements](../../casa/requirements.txt). The compiler uses [NumPy 2.6](https://github.com/numpy/numpy/releases/tag/v2.6.0) for material fields and single-pass minima and maxima across vertices, material channels and object IDs, Pillow for PNG development and astc-encoder-py plus archspec for native block compression. The original C++ library and Studio controls remain independently testable.
 
 ```sh
 make -f casa/Makefile setup
@@ -53,10 +53,10 @@ A material graph is ordered. The noise node takes an integer seed and positive X
 
 ## Repeat the Mac proof
 
-Set DAWN_ENGINE to the absolute path of a local Dawn Engine 7 Swift package. See [Apple prerequisites and timing scope](apple.md). To test the reference controls, use the [upstream procedures](../testing.md) and the binary wheel requirements in studio/requirements-csg.txt in a separate environment. The optional live WebGPU check needs the pinned examples/compute dependencies.
+Set DAWN_ENGINE to the absolute path of a local DawnEngine Swift package with typed camera projection. See [Apple prerequisites and timing scope](apple.md). To test the reference controls, use the [upstream procedures](../testing.md) and the binary wheel requirements in studio/requirements-csg.txt in a separate environment. The optional live WebGPU check needs the pinned examples/compute dependencies.
 
 ```sh
-export DAWN_ENGINE="/path/to/Dawn/MVP/Engine"
+export DAWN_ENGINE="/path/to/DawnEngine"
 make -f casa/Makefile check
 ./casa-prisma build casa/examples/nursery/site.json --out build/drive --astc --drive --width 1440
 ./casa-prisma validate build/drive
@@ -65,3 +65,30 @@ make -f casa/Makefile check
 One M2 Max run produced 2,095 placements and 275 reusable near meshes. Near and distant models contained 38,132 and 19,944 triangles respectively. Both passed Khronos GLB validation and Blender import. The near color and surface atlases at two mip levels used 4,678,560 bytes in ASTC 6×6 versus 41,943,040 bytes in raw RGBA8. This ratio only concerns texture payload. The measured Metal resources totaled 37,486,928 bytes. The inspection covered 38.1235 m in 300 simulation ticks and 150 output frames. Main command GPU median was 1.22 ms and p95 was 1.87 ms. This excludes initial shadow rendering, CPU preparation, readback and encoding. It cannot predict phone frame rates.
 
 The three power states produced identical first-hit distances, IDs and normals at 1440 × 666. Emergency to restored changed 619,688 RGB pixels. The 100-plan sweep produced 100 distinct structure digests and 100 distinct thumbnail files. It exercised one architectural family. Additional families, automatic distance transitions, sustained hardware tests, art approval and asset rights review remain separate work.
+
+## Compare a Studio photo in Blender
+
+A [portable Studio kit](../portable-assets.md) contains a model, camera, photo settings and any referenced assets. Pass the entire directory to the [Blender replay](../../casa/blender_photo.py). Blender 5.3.1 supplies its own NumPy. A new background process writes a 512-square Cycles image named `blender.png` and refuses to overwrite an existing result.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P casa/blender_photo.py -- /path/to/kit
+```
+
+Blender approximates the Studio light rig. Inspect placement, occlusion and reflections separately from pixel differences. Keep the original kit for future comparisons.
+
+## Synchronize upstream
+
+The shared files match [Prisma dev](https://github.com/Mdx2025/prisma-render/commit/364cf25e349f0ce5886e7b2b65adbe1838d40636). [Upstream PR 28](https://github.com/Mdx2025/prisma-render/pull/28) incorporates [Michael Giraldo’s Mac and GLB work](https://github.com/Mdx2025/prisma-render/pull/21). Run `make check-assets` to cover occlusion, UV transforms and punctual lights. [PR 33](https://github.com/Mdx2025/prisma-render/pull/33) records warnings for unknown extensions and converts the readable content. Inspect the import warnings before accepting an asset.
+
+On macOS, resolve the temporary directory before the upstream source identity test. The default path may include a symbolic link.
+
+```sh
+TMPDIR="$(cd "$TMPDIR" && pwd -P)" make check-advance
+make -f casa/Makefile audit
+```
+
+### December 29, 2026 verification
+
+The Python 3.13.15 and NumPy 2.5.5 fixture and its Python 3.15.3 and NumPy 2.6.0 rebuild produced nine byte-identical files. These were the near and distant GLBs, their two ASTC payloads and two manifests, and the three material preview PNGs. The measured roughness and metallic ranges also matched. The geometry tests now compare bounds to decoded vertices and the kit verifier rejects fractional or out-of-range object IDs.
+
+On macOS 27.3 with Xcode 27.3 and Swift 6.4.4, all 23 compiler tests passed with Python warnings treated as errors. Each texture path delivered 150 decoded frames over 300 simulation ticks with matching camera tracks. A separate Blender 5.3.1 replay of the Espresso studio kit imported 349 meshes and produced an identical PNG after the deprecated world and material node switches were removed. These checks cover offline rendering and make no claim about in-game frame rates.

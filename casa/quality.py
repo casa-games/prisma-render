@@ -244,12 +244,9 @@ def verify(out: Path):
             and normal.shape == linear.shape == first.shape,
             "pass dimensions differ from the developed image",
         )
-        _check(
-            np.issubdtype(ids.dtype, np.integer)
-            and ids.min() >= 0
-            and ids.max() <= len(scene["parts"]),
-            "object ID outside scene",
-        )
+        _check(np.issubdtype(ids.dtype, np.integer), "object ID must be an integer")
+        lowest, highest = np.minmax(ids)
+        _check(lowest >= 0 and highest <= len(scene["parts"]), "object ID outside scene")
         mask = ids != 0
         _check(mask.any(), "no visible geometry")
         _check(

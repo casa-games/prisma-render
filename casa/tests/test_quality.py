@@ -81,6 +81,12 @@ class Quality(unittest.TestCase):
             )
             np.savez(root / "passes.npz", **passes)
             self.assertEqual(verify(root)["visible_parts"], 1)
+            for value in (-1, 2, 0.5):
+                with self.subTest(object_id=value):
+                    bad = dict(passes, object_id=np.full((7, 9), value))
+                    np.savez(root / "passes.npz", **bad)
+                    with self.assertRaisesRegex(ValueError, "object ID"):
+                        verify(root)
             passes["distance"][0, 0] = np.nan
             np.savez(root / "passes.npz", **passes)
             with self.assertRaisesRegex(ValueError, "distance"):

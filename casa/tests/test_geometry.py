@@ -122,6 +122,10 @@ class GeometryTests(unittest.TestCase):
             self.assertEqual(doc["materials"][0]["alphaMode"], "BLEND")
             self.assertEqual(doc["extensionsUsed"], ["KHR_materials_emissive_strength"])
             attrs = doc["meshes"][0]["primitives"][0]["attributes"]
+            position = doc["accessors"][attrs["POSITION"]]
+            xyz = np.frombuffer(view(position["bufferView"]), "<f4").reshape(-1, 3)
+            self.assertEqual(position["min"], xyz.min(axis=0).tolist())
+            self.assertEqual(position["max"], xyz.max(axis=0).tolist())
             uv = np.frombuffer(
                 view(doc["accessors"][attrs["TEXCOORD_0"]]["bufferView"]), "<f4"
             ).reshape(-1, 2)

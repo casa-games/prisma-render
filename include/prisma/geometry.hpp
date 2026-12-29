@@ -18,7 +18,7 @@ inline Mesh finish(Mesh m, size_t faces) {
     require(std::isfinite(dot(v.p, v.p)) && abs(dot(v.n, v.n) - 1) < .001f);
   return m;
 }
-inline void check(int sides) { require(sides >= 3 && sides <= 512); }
+inline void check(int sides) { require(sides >= 3 && sides <= 4096); }
 inline V radial(int i, int n) {
   float a = tau * (i % n) / n;
   return {cosf(a), 0, sinf(a)};
@@ -94,10 +94,101 @@ inline void checkProfile(std::span<const Section> profile, bool closed) {
   detail::require(area > 0);
 }
 
+// Round a coarse polyline into a curve through the same points. A tangent
+// follows the longer neighbour, so a straight wall next to a small bevel stays
+// straight. Turns with a cosine below `crease` stay sharp. Pieces are added only
+// where the line bends, at most `step` radians each.
+inline std::vector<V> curve(std::span<const V> path, bool closed = false, float crease = -1,
+                            float step = .1f) {
+  detail::require(path.size() >= 2 && path.size() <= 65536 && step > .01f);
+  const int n = int(path.size()), spans = closed ? n : n - 1;
+  std::vector<V> chord(spans);
+  std::vector<float> size(spans);
+  for (int i = 0; i < spans; i++) {
+    V d = path[(i + 1) % n] - path[i];
+    size[i] = length(d);
+    detail::require(std::isfinite(size[i]) && size[i] > 1e-6f);
+    chord[i] = d / size[i];
+  }
+  // The shared tangent at a point, or zero at an end or a crease.
+  auto joint = [&](int i) {
+    if (!closed && (i == 0 || i == n - 1))
+      return V{};
+    int a = (i + spans - 1) % spans, b = i % spans;
+    if (dot(chord[a], chord[b]) < crease)
+      return V{};
+    return unit(chord[a] * (size[a] * size[a]) + chord[b] * (size[b] * size[b]));
+  };
+  std::vector<V> out;
+  for (int i = 0; i < spans; i++) {
+    V a = path[i], b = path[(i + 1) % n], u = chord[i];
+    V from = joint(i), to = joint((i + 1) % n);
+    // Without a tangent at one side, continue as a circular arc.
+    bool start = dot(from, from) > .5f, end = dot(to, to) > .5f;
+    if (!start)
+      from = end ? u * (2 * dot(to, u)) - to : u;
+    if (!end)
+      to = start ? u * (2 * dot(from, u)) - from : u;
+    float bend = acosf(std::clamp(dot(from, u), -1.f, 1.f)) + acosf(std::clamp(dot(to, u), -1.f, 1.f));
+    int pieces = std::clamp(int(ceilf(bend / step - 1e-3f)), 1, 32);
+    float reach = size[i] / sq(cosf(min(bend, pi) / 4));
+    out.push_back(a);
+    for (int k = 1; k < pieces; k++) {
+      float t = float(k) / pieces, s = 1 - t;
+      out.push_back(a * (s * s * (1 + 2 * t)) + b * (t * t * (3 - 2 * t)) +
+                    (from * s - to * t) * (reach * s * t));
+    }
+  }
+  if (!closed)
+    out.push_back(path.back());
+  // Stay within the limit of the solids below. Coarser steps end at `path` itself.
+  if (out.size() > 512 && step < 2 * pi)
+    return curve(path, closed, crease, step * 1.5f);
+  return out;
+}
+
+// The same for a lathe profile. Corners of more than 60 degrees stay sharp and a
+// shallow end on the axis closes as a dome. If the curve would leave the valid
+// range, such as in a very thin wall, keep the original points.
+inline constexpr float sharpCorner = .5f;
+inline std::vector<Section> curve(std::span<const Section> profile, bool closed = false) {
+  std::vector<Section> kept(profile.begin(), profile.end()), out;
+  checkProfile(profile, closed);
+  if (kept.size() < 3)
+    return kept;
+  std::vector<V> path;
+  // Mirror an end on the axis so that the tangent there is horizontal.
+  bool first = !closed && !kept.front().radius, last = !closed && !kept.back().radius;
+  if (first)
+    path.push_back({-kept[1].radius, kept[1].y, 0});
+  for (auto s : kept)
+    path.push_back({s.radius, s.y, 0});
+  if (last)
+    path.push_back({-kept[kept.size() - 2].radius, kept[kept.size() - 2].y, 0});
+  auto line = curve(path, closed, sharpCorner);
+  // Keep the height as drawn, so that a base still rests on the floor.
+  auto [low, high] =
+      std::minmax_element(kept.begin(), kept.end(), [](auto a, auto b) { return a.y < b.y; });
+  for (V p : line)
+    if (p.x > 1e-5f)
+      out.push_back({p.x, std::clamp(p.y, low->y, high->y)});
+  if (first)
+    out.insert(out.begin(), kept.front());
+  if (last)
+    out.push_back(kept.back());
+  try {
+    checkProfile(out, closed);
+  } catch (const std::invalid_argument &) {
+    return kept;
+  }
+  return out;
+}
+
 // Trace the outer wall from bottom to top. Return down the inside for hollow
 // vessels. Closed profiles (e.g. a gasket) join last to first instead of the axis.
+// `smooth` shares normals between bands, except across turns with a cosine below `crease`.
 inline Mesh lathe(std::span<const Section> profile, int sides = 48, bool closed = false,
-                  bool smooth = false) {
+                  bool smooth = false, float crease = -1) {
   detail::check(sides);
   checkProfile(profile, closed);
   int n = int(profile.size());
@@ -115,8 +206,11 @@ inline Mesh lathe(std::span<const Section> profile, int sides = 48, bool closed 
     for (int k = 0; k < 2; k++) {
       auto s = profile[(i + k) % n];
       V face = dir;
-      if (smooth && (closed || (i + k > 0 && i + k < n - 1)))
-        face = unit(dir + normal((i + (k ? 1 : n - 1)) % n));
+      if (smooth && (closed || (i + k > 0 && i + k < n - 1))) {
+        V next = normal((i + (k ? 1 : n - 1)) % n);
+        if (dot(dir, next) >= crease)
+          face = unit(dir + next);
+      }
       detail::require(dot(face, face) > .99f);
       for (int j = 0; j < sides; j++) {
         V d = detail::radial(j, sides);
@@ -155,6 +249,50 @@ inline Mesh cylinder(float radius, float height, float bevel = 0, int sides = 48
   p.push_back({radius - bevel, h});
   return lathe(p, sides);
 }
+namespace detail {
+// A generated circle need not use the editable lathe's 512-point profile
+// or duplicate both boundaries of each band. Share smooth rings and poles
+// for dense spheres (major == 0) and tori. Preserve existing small assets'
+// vertex order, including their GLB and OBJ indices.
+inline Mesh roundRings(std::span<const Section> profile, int sides, float major) {
+  check(sides);
+  const bool poles = major == 0;
+  const int rings = int(profile.size()) - (poles ? 2 : 0);
+  require(rings >= 2 && rings <= 4096 && std::isfinite(major));
+  const int triangles = 2 * sides * rings;
+  Mesh m;
+  m.points.reserve(size_t(rings) * sides + (poles ? 2 : 0));
+  m.faces.reserve(triangles);
+  std::vector<V> direction;
+  direction.reserve(sides);
+  for (int j = 0; j < sides; ++j)
+    direction.push_back(radial(j, sides));
+  for (int k = 0; k < rings; ++k) {
+    auto [r, y] = profile[k + int(poles)];
+    require(positive(r) && std::isfinite(y));
+    for (V d : direction) {
+      const V h{0, y, 0};
+      m.put({d * r + h, unit(d * (r - major) + h)});
+    }
+    if (k)
+      band(m, (k - 1) * sides, k * sides, sides);
+  }
+  const int last = (rings - 1) * sides;
+  if (poles) {
+    const int bottom = m.put({{0, profile.front().y, 0}, {0, -1, 0}});
+    const int top = m.put({{0, profile.back().y, 0}, {0, 1, 0}});
+    for (int i = 0; i < sides; ++i) {
+      const int j = (i + 1) % sides;
+      m.face(bottom, i, j, Solid);
+      m.face(top, last + j, last + i, Solid);
+    }
+  } else {
+    band(m, last, 0, sides);
+  }
+  return finish(std::move(m), triangles);
+}
+} // namespace detail
+
 inline Mesh sphere(float radius, int sides = 32) {
   detail::check(sides);
   detail::require(detail::positive(radius) && sides >= 6);
@@ -164,6 +302,8 @@ inline Mesh sphere(float radius, int sides = 32) {
     p.push_back({radius * sinf(a), -radius * cosf(a)});
   }
   p.push_back({0, radius});
+  if (p.size() > 512)
+    return detail::roundRings(p, sides, 0);
   Mesh m = lathe(p, sides);
   for (auto &v : m.points)
     v.n = unit(v.p);
@@ -177,7 +317,74 @@ inline Mesh torus(float radius, float tube, int sides = 48, int steps = 12) {
     float t = tau * i / steps;
     p.push_back({radius + tube * cosf(t), tube * sinf(t)});
   }
+  if (p.size() > 512)
+    return detail::roundRings(p, sides, radius);
   return lathe(p, sides, true, true);
+}
+
+// Standard 20-degree full-depth external spur gear. Millimetres. The flanks
+// follow involutes of the base circle, not a radial array of rectangular teeth.
+// A short straight relief below the base circle replaces the hob fillet. The
+// backlash parameter reduces *each wheel's* pitch-circle tooth thickness.
+inline Mesh gear(int teeth, float module, float height, float bore, float backlash = 0,
+                 int steps = 8) {
+  detail::require(teeth >= 18 && teeth <= 128 && steps >= 3 && steps <= 16 &&
+                  detail::positive(module) && detail::positive(height) &&
+                  detail::positive(bore) && backlash >= 0 && backlash <= .25f * module);
+  constexpr double angle = 0.3490658503988659;
+  const double pitch = .5 * module * teeth, base = pitch * std::cos(angle),
+               root = pitch - 1.25 * module, tip = pitch + module, start = std::max(base, root);
+  detail::require(bore < root);
+  const double period = 6.283185307179586 / teeth;
+  auto flank = [&](double r) {
+    double t = std::sqrt(std::max(0., r * r / (base * base) - 1));
+    return period * .25 - .5 * backlash / pitch + std::tan(angle) - angle - (t - std::atan(t));
+  };
+  detail::require(flank(tip) > 0 && flank(start) < period * .45);
+  struct SectionPoint {
+    V inside, outside;
+  };
+  std::vector<SectionPoint> ring;
+  for (int tooth = 0; tooth < teeth; ++tooth) {
+    auto add = [&](double r, double a) {
+      double theta = tooth * period + a;
+      V d{float(std::sin(theta)), 0, float(std::cos(theta))};
+      ring.push_back({d * bore, d * float(r)});
+    };
+    add(root, -.5 * period);
+    if (root < start)
+      add(root, -flank(start) - .012 * period);
+    for (int i = 0; i <= steps; ++i) {
+      double r = start + (tip - start) * i / steps;
+      add(r, -flank(r));
+    }
+    add(tip, 0);
+    for (int i = steps; i >= 0; --i) {
+      double r = start + (tip - start) * i / steps;
+      add(r, flank(r));
+    }
+    if (root < start)
+      add(root, flank(start) + .012 * period);
+  }
+  Mesh m;
+  auto side = [&](V a, V b, V c, V d) {
+    V n = unit(cross(b - a, c - a));
+    int k = m.put({a, n});
+    m.put({b, n});
+    m.put({c, n});
+    m.put({d, n});
+    m.quad(k, k + 1, k + 2, k + 3, Solid);
+  };
+  V h{0, height * .5f, 0};
+  for (size_t i = 0; i < ring.size(); ++i) {
+    auto [a, b] = ring[i];
+    auto [d, c] = ring[(i + 1) % ring.size()];
+    side(a + h, b + h, c + h, d + h);
+    side(d - h, c - h, b - h, a - h);
+    side(b - h, c - h, c + h, b + h);
+    side(d - h, a - h, a + h, d + h);
+  }
+  return detail::finish(std::move(m), ring.size() * 8);
 }
 
 // Extrude a strictly convex counter-clockwise XZ outline (viewed in XY on paper).

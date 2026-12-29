@@ -268,7 +268,8 @@ class _GLB:
             count=arr.size if index else len(arr),
         )
         if position:
-            item.update(min=arr.min(axis=0).tolist(), max=arr.max(axis=0).tolist())
+            lower, upper = np.minmax(arr, axis=0)
+            item.update(min=lower.tolist(), max=upper.tolist())
         self.doc["accessors"].append(item)
         return len(self.doc["accessors"]) - 1
 

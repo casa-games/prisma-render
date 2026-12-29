@@ -48,15 +48,6 @@ func run(_ folder: URL, _ shader: URL) throws {
   let h = scene.height
   let source = try String(contentsOf: shader, encoding: .utf8)
   let library = try device.makeLibrary(source: source, options: nil)
-  let graph = try RenderGraph(
-    device: device, library: library,
-    stages: [
-      .init("sky", vertex: "skyVertex", fragment: "skyColor", depth: .none),
-      .init("solid", inputs: ["sky"], vertex: "worldVertex", fragment: "worldColor", depth: .write),
-      .init(
-        "glass", inputs: ["solid"], vertex: "worldVertex", fragment: "worldColor", depth: .test,
-        blend: .over),
-    ])
   let desc = MTLTextureDescriptor.texture2DDescriptor(
     pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
   desc.usage = .renderTarget
@@ -104,8 +95,7 @@ func run(_ folder: URL, _ shader: URL) throws {
   let shadow = try shadowMap(device, library, world, opaque, scene.sun)
   let glass = scene.spans.filter(\.glass)
   var history = [Sample]()
-  let pass = MTLRenderPassDescriptor()
-  pass.colorAttachments[0].texture = color
+  let renderer = try DriveRenderer(color: color, library: library)
   for _ in 0..<150 {
     try autoreleasepool {
       for _ in 0..<2 { drive.step(DriveInput()) }
@@ -125,10 +115,10 @@ func run(_ folder: URL, _ shader: URL) throws {
       let transparent = glass.sorted {
         simd_distance_squared(eye, $0.center) > simd_distance_squared(eye, $1.center)
       }
-      let command = try graph.encode(pass: pass, width: w, height: h) { stage, e in
+      let command = try renderer.encode { stage, e in
         e.setVertexBytes(&uniforms, length: MemoryLayout<View>.stride, index: 0)
         e.setFragmentBytes(&uniforms, length: MemoryLayout<View>.stride, index: 0)
-        if stage == "sky" {
+        if stage == .sky {
           e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         } else {
           e.setVertexBuffer(world, offset: 0, index: 1)
@@ -136,7 +126,7 @@ func run(_ folder: URL, _ shader: URL) throws {
           e.setFragmentTexture(albedo, index: 0)
           e.setFragmentTexture(surface, index: 1)
           e.setFragmentTexture(shadow, index: 2)
-          for s in stage == "solid" ? opaque : transparent {
+          for s in stage == .solid ? opaque : transparent {
             e.drawPrimitives(type: .triangle, vertexStart: s.first, vertexCount: s.count)
           }
         }
@@ -147,7 +137,7 @@ func run(_ folder: URL, _ shader: URL) throws {
       history.append(
         Sample(
           tick: drive.tick, station: drive.pose.station, speed: drive.pose.speed,
-          anchor: frame.project(SIMD3(0, 4, 0)),
+          anchor: frame.project(WorldPosition(metres: SIMD3(0, 4, 0)))?.pixels,
           gpuMS: 1000 * (command.gpuEndTime - command.gpuStartTime)))
       pixels.withUnsafeMutableBytes {
         color.getBytes(
@@ -159,9 +149,10 @@ func run(_ folder: URL, _ shader: URL) throws {
   let stats = Stats(
     glb: scene.glb, device: device.name, textures: compressed ? "ASTC6x6" : "RGBA8",
     triangles: data.count / 144, width: w, height: h,
-    bytes: world.allocatedSize + lighting.allocatedSize + color.allocatedSize + graph.depthBytes
+    bytes: world.allocatedSize + lighting.allocatedSize + color.allocatedSize + renderer.depthBytes
       + surface.allocatedSize + albedo.allocatedSize + shadow.allocatedSize,
-    ticks: drive.tick, passes: graph.order, samples: history, metres: drive.pose.odometer)
+    ticks: drive.tick, passes: DriveRenderer.Layer.allCases.map(\.rawValue), samples: history,
+    metres: drive.pose.odometer)
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
   try encoder.encode(stats).write(to: folder.appending(path: "metal.json"))

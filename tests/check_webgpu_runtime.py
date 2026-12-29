@@ -357,6 +357,7 @@ assert.equal(swFake.counts().deviceInits, 0);
 const fake = makeFakeGpu({ vendor: 'google', architecture: 'swiftshader', isFallbackAdapter: true });
 const rt = new PersistentWebGpuRuntime({ allowSoftware: true, gpuProvider: fake.gpu, bufferUsage: fake.usage, mapMode: fake.mapMode });
 const i1 = await rt.init();
+assert.equal(rt.instance, fake.gpu);
 assert.equal(i1.is_software_adapter, true);
 assert.equal(i1.timing_valid_for_hardware, false);
 assert.equal(i1.reused_device, false);
@@ -400,9 +401,10 @@ assert.equal(st.pipeline_compile_count, 1);
 assert.equal(st.reused_device, true);
 assert.equal(st.reused_pipelines, true);
 assert.equal(st.is_software_adapter, true);
-assert.equal(rt.gpuOwner, fake.gpu);
 rt.destroy();
-assert.equal(rt.gpuOwner, null);
+assert.equal(rt.instance, null);
+assert.equal(rt.device, null);
+assert.equal(rt.adapter, null);
 console.log('OK');
 """
     out = run_node(script)
@@ -428,12 +430,10 @@ def check_live_webgpu_if_available() -> None:
     )
     assert refused.returncode == 0, refused.stderr
     lines = [json.loads(line) for line in refused.stdout.splitlines() if line.strip()]
-    # Real Metal hardware can initialize without the software opt-in.
-    initial = lines[0]
-    if initial["ok"]:
-        assert initial["is_software_adapter"] is False and initial["timing_valid_for_hardware"] is True
+    if lines[0]["ok"]:
+        assert lines[0]["is_software_adapter"] is False and lines[0]["timing_valid_for_hardware"]
     else:
-        assert "Software adapter rejected" in str(initial), initial
+        assert "Software adapter rejected" in lines[0]["error"], lines[0]
 
     # 2. Verify full live WebGPU session with --allow-software
     cmds = [
@@ -459,7 +459,7 @@ def check_live_webgpu_if_available() -> None:
         text=True,
         timeout=90,
     )
-    assert proc.returncode == 0, (proc.returncode, proc.stderr, proc.stdout[-600:])
+    assert proc.returncode == 0, proc.stderr
     res = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(res) == len(cmds), (len(res), len(cmds), proc.stdout)
     assert all(r["ok"] for r in res), res
@@ -472,8 +472,8 @@ def check_live_webgpu_if_available() -> None:
     st = res[11]
     assert st["reused_device"] is True and st["reused_pipelines"] is True
     assert st["device_init_count"] == 1 and st["pipeline_compile_count"] == 1
-    assert st["is_software_adapter"] is (not initial["ok"])
-    assert st["timing_valid_for_hardware"] is initial["ok"]
+    assert st["is_software_adapter"] is (not lines[0]["ok"])
+    assert st["timing_valid_for_hardware"] is lines[0]["ok"]
     print(f"PASS live WebGPU daemon ({st['runtime']}, software={st['is_software_adapter']}, 1+3==4 sha256={res[8]['sha256'][:12]}...)")
 
 

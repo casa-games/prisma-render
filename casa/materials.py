@@ -74,6 +74,6 @@ def preview(mat, out):
             out / (name + ".png")
         )
     return dict(
-        roughness=[float(rough.min()), float(rough.max())],
-        metallic=[float(metal.min()), float(metal.max())],
+        roughness=list(map(float, np.minmax(rough))),
+        metallic=list(map(float, np.minmax(metal))),
     )

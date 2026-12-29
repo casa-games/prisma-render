@@ -54,15 +54,28 @@ class Apple(unittest.TestCase):
         os.environ.get("DAWN_ENGINE"), "supply DAWN_ENGINE for native Mac drive"
     )
     def test_mac_drive(self):
-        video = apple.drive(self.scene, self.out, size=640)
-        stats = json.loads((self.out / "metal.json").read_text())
+        compressed = self.inspect_drive(self.out, "ASTC6x6")
+        # Reuse the identical geometry without the optional ASTC companion.
+        plain = self.out / "plain"
+        plain.mkdir()
+        (plain / "model.glb").hardlink_to(self.out / "model.glb")
+        uncompressed = self.inspect_drive(plain, "RGBA8")
+        self.assertEqual(compressed["glb"], uncompressed["glb"])
+        self.assertEqual(
+            [s["anchor"] for s in compressed["samples"]],
+            [s["anchor"] for s in uncompressed["samples"]],
+        )
+
+    def inspect_drive(self, out, format_name):
+        video = apple.drive(self.scene, out, size=640)
+        stats = json.loads((out / "metal.json").read_text())
         self.assertEqual(
             stats["glb"],
-            hashlib.sha256((self.out / "model.glb").read_bytes()).hexdigest(),
+            hashlib.sha256((out / "model.glb").read_bytes()).hexdigest(),
         )
         self.assertEqual(stats["passes"], ["sky", "solid", "glass"])
         self.assertEqual(stats["ticks"], 300)
-        self.assertEqual(stats["textures"], "ASTC6x6")
+        self.assertEqual(stats["textures"], format_name)
         poses = stats["samples"]
         self.assertEqual([p["tick"] for p in poses], list(range(2, 301, 2)))
         self.assertTrue(35 < stats["metres"] < 40)
@@ -98,4 +111,5 @@ class Apple(unittest.TestCase):
             )
         )
         with self.assertRaises(FileExistsError):
-            apple.drive(self.scene, self.out, size=640)
+            apple.drive(self.scene, out, size=640)
+        return stats
