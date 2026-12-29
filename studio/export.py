@@ -9,7 +9,7 @@ import zlib
 from model import fields, rotate, times, plus, require, parse, LIMIT
 
 
-def png(size, rgb):
+def png(size, rgb, height=None):
     def chunk(tag, body):
         return (
             struct.pack(">I", len(body))
@@ -23,7 +23,7 @@ def png(size, rgb):
     )
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, height or size, 8, 2, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(rows, 3))
         + chunk(b"IEND", b"")
     )
@@ -71,6 +71,15 @@ def compact(doc):
     return json.dumps(doc, separators=(",", ":"), allow_nan=False).encode()
 
 
+def editable(path):
+    """Whether a GLB carries the Studio document it was exported from."""
+    with open(path, "rb") as f:
+        header = f.read(20)
+        if len(header) < 20 or header[:4] != b"glTF":
+            return True  # let recipe() say what is wrong
+        return b'"prismaStudio"' in f.read(struct.unpack_from("<I", header, 12)[0])
+
+
 def recipe(path):
     """Recover parametric source, never execute scripts or follow GLB URIs."""
     with open(path, "rb") as f:
@@ -80,11 +89,11 @@ def recipe(path):
         require(
             (tag, version, kind) == (b"glTF", 2, 0x4E4F534A)
             and n % 4 == 0
-            and 0 < n <= 8 * LIMIT
-            and n + 28 < size <= 96 * LIMIT,
+            and 0 < n
+            and n + 28 < size,
             "invalid or unsupported GLB",
         )
-        doc = parse(f.read(n), limit=8 * LIMIT)
+        doc = parse(f.read(n))
         require(
             isinstance(doc, dict)
             and isinstance(doc.get("extras"), dict)
@@ -118,7 +127,8 @@ def unpack(blob):
     return n, f, bounds, memoryview(blob)[32:]
 
 
-def glb(model, mesh):
+def glb(model, mesh, bake=None, *, poses=None, times_s=None):
+    poses = poses or {}
     buf = bytearray()
     views = []
     accessors = []
@@ -184,6 +194,8 @@ def glb(model, mesh):
         extensions.update(mat.get("extensions", {}))
         materials.append(mat)
     slots = {key: i for i, key in enumerate(model.materials)}
+    if bake:
+        bake.prepare(materials)
     shapes = {}
     variants = {}
     brushed = {p.shape for p in model.objects if model.materials[p.material][-1]}
@@ -194,7 +206,36 @@ def glb(model, mesh):
         length = math.hypot(*v)
         return [*(c / length for c in v), 1]
 
+    def variant(node):
+        # Two sheets may have the same starting mesh but different start
+        # times or forces. A baked animation must not alias their morphs.
+        return node.shape, node.material, node.name if node.name in poses else None
+
+    def morphs(part, data, n):
+        targets = []
+        for body in poses[part.name]:
+            attrs = {}
+            for i, label in enumerate(("POSITION", "NORMAL")):
+                section = slice(12 * n * i, 12 * n * (i + 1))
+                a = struct.iter_unpack("<3f", data[section])
+                b = struct.iter_unpack("<3f", body[section])
+                delta = [[x-y for x,y in zip(p,q)] for p,q in zip(b,a)]
+                limits = {}
+                if not i:
+                    limits = dict(min=list(map(min, zip(*delta))), max=list(map(max, zip(*delta))))
+                attrs[label] = floats(delta, "VEC3", target=34962, **limits)
+            targets.append(attrs)
+        return targets
+
     for i, part in enumerate(model.objects):
+        if bake and part.material in bake.parts:
+            key = variant(part)
+            if key not in variants:
+                variants[key] = len(meshes)
+                prim = bake.primitive(part, mesh(i), accessor)
+                prim["material"] = slots[part.material]
+                meshes.append(dict(name=part.name, primitives=[prim]))
+            continue
         if part.shape not in shapes:
             n, f, bounds, data = unpack(mesh(i))
             pos = accessor(
@@ -209,24 +250,41 @@ def glb(model, mesh):
                     [tangent(unit) for unit in directions], "VEC4", target=34962
                 )
             shapes[part.shape] = dict(attributes=attrs, indices=idx)
-        key = (part.shape, part.material)
+        key = variant(part)
         if key not in variants:
             variants[key] = len(meshes)
+            primitive = dict(**shapes[part.shape], material=slots[part.material])
+            options = {}
+            if part.name in poses:
+                n, _, _, base = unpack(mesh(i))
+                primitive["targets"] = morphs(part, base, n)
+                options["weights"] = [0] * len(poses[part.name])
             meshes.append(
                 dict(
                     name=part.name,
-                    primitives=[
-                        dict(**shapes[part.shape], material=slots[part.material])
-                    ],
+                    primitives=[primitive],
+                    **options,
                 )
             )
+    if poses:
+        # Morph targets store absolute deltas from t=0. One hot target per
+        # key, at most two active targets between keys. Root transforms
+        # continue to use their independent, native glTF tracks below.
+        nt = len(times_s) - 1
+        weights = [[float(i == j)] for i in range(nt+1) for j in range(1,nt+1)]
+        samplers.append(dict(
+            input=floats([[t] for t in times_s], "SCALAR", min=[0], max=[times_s[-1]]),
+            output=floats(weights,"SCALAR"), interpolation="LINEAR",
+        ))
     indexes = {key: i for i, key in enumerate(model.nodes)}
     for i, node in enumerate(model.nodes.values()):
         item = dict(
             name=node.name, translation=times(node.pos, 0.001), rotation=node.rot
         )
         if node.shape:
-            item["mesh"] = variants[node.shape, node.material]
+            item["mesh"] = variants[variant(node)]
+            if node.name in poses:
+                tracks.append(dict(sampler=0, target=dict(node=i, path="weights")))
         nodes.append(item)
         if not node.parent:
             roots.append(i)
@@ -265,6 +323,8 @@ def glb(model, mesh):
         bufferViews=views,
         accessors=accessors,
     )
+    if bake:
+        bake.embed(doc, buf)
     if tracks:
         doc["animations"] = [dict(name="Motion", channels=tracks, samplers=samplers)]
     if extensions:
@@ -281,8 +341,8 @@ def glb(model, mesh):
     info["checksum"] = digest.hexdigest()
     header = compact(doc)
     require(
-        len(header) <= 8 * LIMIT and 28 + len(header) + len(buf) <= 96 * LIMIT,
-        "GLB exceeds size limit",
+        32 + len(header) + len(buf) < 1 << 32,
+        "GLB files end at 4 GB: export .obj or split the scene",
     )
     header += b" " * (-len(header) % 4)
     return (
