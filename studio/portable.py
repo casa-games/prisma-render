@@ -10,6 +10,13 @@ import photo
 from model import require, tokens, LIMIT
 
 
+def texture(m):
+    """Encode a single worker Texture without sending a full lighting setup."""
+    yield from photo.texture_parameters(m)
+    for key in ("color", "roughness", "normal", "height"):
+        yield photo.asset(m[key]) if key in m else "-"
+
+
 class Bake:
     def __init__(self, session, settings, tile):
         self.tile = tile
@@ -61,7 +68,7 @@ class Bake:
             ]
             side = math.ceil(math.sqrt(sum(faces))) * self.tile
             require(0 < side <= 4096, "atlas exceeds 4096, lower --tile")
-            opts = list(photo.texture(source))
+            opts = list(texture(source))
             raw = self.requests(
                 tokens(["bake", self.tile, side, *opts, len(indices), *indices])
             )
@@ -93,7 +100,7 @@ class Bake:
         if "height" in self.maps[key]:
             mesh = self.requests(
                 tokens(
-                    ["relief", self.parts[key][shape], *photo.texture(self.maps[key])]
+                    ["relief", self.parts[key][shape], *texture(self.maps[key])]
                 )
             )
         n, f, bounds, data = export.unpack(mesh)

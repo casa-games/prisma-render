@@ -6,6 +6,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 cli = Path("prisma").resolve()
 photo_cli = [sys.executable, Path("studio/export_photo.py").resolve()]
@@ -78,6 +79,39 @@ with tempfile.TemporaryDirectory() as tmp:
     assert status["ok"] and status["images"] == 25 and status["lighting"] == "external"
     b = (moved / "model.glb").read_bytes()
     assert (moved / "repeat.glb").read_bytes() == b
+    # The same materials must be reusable under different lighting.
+    lighting = json.loads((moved / "photo.json").read_text())
+    assert lighting["hdri"] and len(lighting["lights"]) == 2
+    lighting["gain"] = 0
+    lighting["lights"][0]["radiance"] = [20, 0, 0]
+    (moved / "changed.json").write_text(json.dumps(lighting))
+    run(
+        *photo_cli,
+        "scene.json",
+        "--photo",
+        "changed.json",
+        "--out",
+        "relit.glb",
+        cwd=moved,
+    )
+    assert (moved / "relit.glb").read_bytes() == b
+    run(
+        cli,
+        "render",
+        "scene.json",
+        "--photo",
+        "changed.json",
+        "--width",
+        "80",
+        "--spp",
+        "4",
+        "--out",
+        "changed.png",
+        cwd=moved,
+    )
+    assert (moved / "changed.png").read_bytes() != (
+        moved / "reference.png"
+    ).read_bytes()
     doc = glb_json(b)
     assert len(doc["images"]) == 25 and doc["animations"]
     assert all("bufferView" in x and "uri" not in x for x in doc["images"])
@@ -98,6 +132,29 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads((moved / "source.json").read_text()) == json.loads(
         (moved / "scene.json").read_text()
     )
+    # A non-square PPM keeps its dimensions and exact, unlit color bytes.
+    pixels = bytes([255, 0, 0, 0, 128, 0])
+    (moved / "stripe.ppm").write_bytes(b"P6\n2 1\n255\n" + pixels)
+    (moved / "color.json").write_text(
+        json.dumps({"textures": {"ivory": {"color": "stripe.ppm"}}})
+    )
+    run(
+        *photo_cli,
+        "scene.json",
+        "--photo",
+        "color.json",
+        "--out",
+        "color.glb",
+        cwd=moved,
+    )
+    data = (moved / "color.glb").read_bytes()
+    color = glb_json(data)
+    view = color["bufferViews"][color["images"][0]["bufferView"]]
+    start = 28 + struct.unpack_from("<I", data, 12)[0] + view["byteOffset"]
+    png = data[start : start + view["byteLength"]]
+    assert struct.unpack_from(">II", png, 16) == (2, 1)
+    assert zlib.decompress(png[41:-16]) == b"\x00" + pixels
+
     # A constant white map moves every ivory point one millimetre up.
     (moved / "white.ppm").write_bytes(b"P6\n1 1\n255\n" + bytes([255] * 3))
     (moved / "height.json").write_text(

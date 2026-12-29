@@ -8,7 +8,7 @@ check:
 	build/venv/bin/python -m unittest discover -v -s casa/tests -p 'test_*.py'
 
 # Pin the reviewed development revision for repeatable offline checks.
-BASE ?= 7aebc6d6d8d11c133088ebce7f980e9aba03f587
+BASE ?= 364cf25e349f0ce5886e7b2b65adbe1838d40636
 .PHONY: audit
 audit:
 	python3 casa/audit.py --base "$(BASE)"
